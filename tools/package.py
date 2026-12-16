@@ -12,11 +12,12 @@ from engine import VERSION
 FILES = """
 .gitattributes .gitignore .github/workflows/windows.yml .github/ISSUE_TEMPLATE/bug.md
 README.md CHANGELOG.md LICENSE SECURITY.md CONTRIBUTING.md
-docs/preview.png docs/guide.md docs/validation.md examples/harbor.tsv
+docs/preview.png docs/first-run.png docs/start.html docs/guide.md docs/validation.md docs/references.md examples/harbor.tsv
 requirements.txt Check.cmd Setup.cmd Start.cmd
-dualcaption.py engine.py catalog.py preview.py checks.py
+dualcaption.py engine.py game_finder.py catalog.py preview.py checks.py
 session.py windows_game.py bridge.py loopback.py dialogue.py story_reader.py story.qml
-CaptionReader.cs tests/test_dualcaption.py tests/test_session.py tools/package.py
+CaptionReader.cs tests/test_dualcaption.py tests/test_session.py tests/test_onboarding.py
+tools/package.py tools/build_installer.py tools/windows.iss
 """.split()
 PRIVATE = re.compile(r"(?i)(?:\b[A-Z]:[/\\]|-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,})")
 
@@ -26,7 +27,7 @@ def public_bytes(name):
     if (file.is_symlink() or file.resolve() != file or not file.is_file()
             or file.stat().st_size > 1_000_000):
         raise ValueError(f"Invalid public file {name}")
-    if name == "docs/preview.png":
+    if name in ("docs/preview.png", "docs/first-run.png"):
         data = file.read_bytes()
         if not data.startswith(b"\x89PNG\r\n\x1a\n") or any(k in data for k in (b"eXIf", b"iTXt", b"tEXt", b"zTXt")):
             raise ValueError("Regenerate the synthetic preview without metadata")
