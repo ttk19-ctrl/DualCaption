@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>DualCaption · 第一次使用</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f5;color:#192f43;font:16px/1.8 "Microsoft YaHei UI","PingFang SC",sans-serif}main{max-width:990px;margin:auto;padding:24px clamp(12px,4vw,42px) 52px}header,footer,nav{display:flex;gap:10px 22px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;margin:0 2px 16px}header b{font:700 24px "Segoe UI",sans-serif;letter-spacing:-.8px}header span,footer{color:#4a6474;font-size:14px}nav{margin-top:16px}a{color:#006655;text-underline-offset:4px}a:focus-visible{outline:3px solid #d8983f}section{margin:14px auto;background:#fff;padding:clamp(20px,4vw,42px);border-radius:20px;box-shadow:0 3px 12px #16344807}h1,h2,h3{margin:0 0 12px;line-height:1.42}h1{font-size:clamp(23px,4vw,35px)}h2{font-size:clamp(21px,3vw,26px)}h3{font-size:18px}p{margin:8px 0}img{display:block;max-width:100%;height:auto;margin:18px auto 4px;border-radius:14px}ol,ul{padding-left:24px;margin-bottom:4px}li+li{margin-top:8px}.eyebrow{display:block;color:#086458;font-weight:bold;font-size:14px;margin-bottom:6px;letter-spacing:.06em}.tip{border-radius:12px;background:#e9f5f0;padding:14px 18px;margin-top:18px;color:#17534d}.sample{background:#172c3e;color:white;padding:18px 14px;text-align:center;border-radius:14px;margin:18px 0}.sample b{display:block;font-size:21px}.sample i{font:italic 18px Georgia,serif;color:#ffdda1}.sm{color:#506576;font-size:14px}code{font:15px Consolas,monospace;overflow-wrap:anywhere}details{border-top:1px solid #d9e2e5;padding:12px 0}summary{font-weight:bold;cursor:pointer}footer{margin:24px 4px 0}@media print{body{background:white}section{break-inside:avoid;padding:15px 0}nav{display:none}}
+</style>
+</head><body><main>
+<header id="top"><b>DualCaption</b><span>1.9.0　/　Windows 11 x64　·　离线图文教程</span></header>
+<section>
+<span class="eyebrow">开始之前</span>
+<h1>先让灯塔下的这句话出现</h1>
+<p>如果还没安装，请核对安装包来源与校验值，双击 <code>DualCaption-v1.9.0-win-x64-Setup.exe</code>，点「一键安装」。安装器会下载并核对约 94 MB 的组件。安装完成后自动打开助手，今后可以直接点桌面图标。</p>
+<nav aria-label="教程导航"><a href="#try">试字幕</a><a href="#play">接入游戏</a><a href="#table">做对照表</a><a href="#ps5">试 PS5 串流</a><a href="#help">解决问题</a><a href="#refs">参考项目</a></nav>
+</section>
+<section id="try"><span class="eyebrow">01　/　不用开游戏</span><h2>点「试一条字幕」</h2>
+<p>在首次使用指南里找到第二行，点右边的按钮。程序在本机用自写对白试读一次，检查文字识别和查表，不采集桌面。已进入设置时，点右上角「使用指南」可回到这里。</p>
+<img src="first-run.png" width="776" height="535" alt="使用指南中的语言设置、试一条字幕、保存示例表和 PS5 说明">
+<div class="sample"><b>就在那片云下面。</b><i>Just below that cloud.</i></div>
+<p>看到「识别成功」和对应的两句话，说明这次试读通过。只有英文识别组件时，试读会从英文开始。预览插图始终可见，判断识别是否正常请看下方的状态文字。</p>
+<p class="tip">缺少识别语言时点「语言设置」，进入所需语言的选项，安装对应的文字识别功能。完成后重开助手。只需游戏画面上原有字幕对应的语言。</p>
+</section>
+<section id="play"><span class="eyebrow">02　/　进入设置</span><h2>用自己准备的字幕表接入游戏</h2>
+<ol><li>打开游戏并启用原字幕，建议先用 16∶9 无边框窗口。画面显示简中时，在助手里选「简中 → 补英文」。第一次可保留电影字号。</li>
+<li>第一次进入设置、还没有选择程序时，助手会优先找正在显示的 GTA6 相关窗口，再检查本机固定盘的常用游戏目录。只找到一个候选时自动填入，多个候选请点「查找 GTA6」选择。自定义路径可以点「查找 GTA6」指定游戏或启动器文件夹。也能用「从窗口选」选择实际画面，或用「选择程序」指定文件。请核对路径，助手不会替你启动程序。</li>
+<li>点「导入字幕」选择自己有权使用的对照表。只需剧情双语时保持附加频道关闭。</li>
+<li>点「开始监听」后切回游戏。目标进程退出时助手也会关闭。下一次可以直接使用上次成功保存的选择。</li></ol>
+<img src="preview.png" width="776" height="535" alt="游戏字幕语言、字号、从窗口选、导入字幕及开始监听按钮">
+<p class="sm">行距足够时，两句英文分别紧跟对应中文。空间不足时，英文按顺序排在下方。两种排版会自动切换。主字幕的大小请在游戏里调整。</p>
+</section>
+<section id="table"><span class="eyebrow">03　/　从零开始</span><h2>没有字幕表怎么办？</h2>
+<p>先点「保存示例表」，用电子表格打开保存的 TSV。它只包含自写的海港对白。把自己有权使用的原句填到 <code>zh</code> 和 <code>en</code> 两列，一行写一组。第一行列名保留，导出为 UTF-8 制表符分隔文本。空格和逗号不能代替制表符。</p>
+<p>可选的 <code>kind</code> 列写 <code>line</code>（对白）、<code>card</code>（字卡）、<code>sound</code>（音效）或 <code>sign</code>（标牌）。按发生顺序排列同场景的台词，<code>scene</code> 列可写相同的简短编号。</p>
+<p class="tip">游戏画面要有可读的原字幕，表里也要有相应内容。程序不会从语音生成英文。用海港示例表玩其他游戏时，多数句子没有对应项。</p>
+</section>
+<section id="ps5"><span class="eyebrow">可选　/　尚未在主机实测</span><h2>PS5 通过 Windows 串流试用</h2>
+<p>本程序只在 Windows 上运行。电脑屏幕上的叠加字幕不会回传到 PS5 或主机直连的电视。</p>
+<ol><li>按<a href="https://remoteplay.dl.playstation.net/remoteplay/lang/cs/1100001.html">索尼官方步骤</a>，在 PS5「设定 → 系统 → 远程游玩」启用远程游玩，用 Windows 上的 PS Remote Play 登录同一账号并连接主机。</li><li>确认电脑窗口里能看见游戏和原字幕。在助手里点「从窗口选」并选择串流程序，导入对应字幕表，点「开始监听」。</li><li>切回串流窗口并保持前台。若画面受限、压缩过重或字幕太小，识别可能失败。请保留内容保护设置。</li></ol></section>
+<section id="help"><span class="eyebrow">常见问题</span><h2>哪里卡住了？</h2>
+<details open><summary>一直在等待，或只有一行中文</summary><p>检查进程、当前窗口、字幕语言与导入内容。只选择实际显示画面的程序。把鼠标和其他悬浮窗移离字幕区域。切到桌面时剧情识别会暂停。</p></details>
+<details><summary>字幕重复、漏了短句或换行</summary><p>同一个目标只开一套字幕助手。快速换人、遮挡、低对比度和多义短句仍可能漏读。原字幕换行时对应字幕会一起调整，最多同时补两句。</p></details>
+<details><summary>程序安装失败或无法打开</summary><p>检查系统是否为 Windows 11 x64、是否能访问 Python 官网和 PyPI 文件服务器，并预留约 500 MB 可用空间。遇到下载校验失败请停止安装，核对版本和来源，保留安全防护。</p></details>
+<details><summary>更新或卸载会删字幕表吗？</summary><p>先关闭助手再运行新安装包。卸载可在 Windows「设置 → 应用 → 已安装的应用」完成。导入的索引和偏好留在安装目录内的 local 文件夹，个人原表请另行保管。</p></details>
+</section>
+<section id="refs"><span class="eyebrow">参考项目和致谢</span><h2>双语对白怎样配对</h2>
+<p>感谢 <a href="https://github.com/Vyachean/kcd2-dual-subtitles/blob/da13f13915e67b056721b24fab0dbfddbadf1cff/internal/localization/merge.go#L91-L126">Vyachean 的 KCD2 Dual Subtitles</a>、<a href="https://github.com/HITnzh/dbh-bilingual-subtitle-patcher/blob/b432639640e7c9b3d59a22d93397d73eccd49e0e/src/dbh_bisub/merge_subtitles.py#L57-L77">HITnzh 的 DBH 双语字幕工具</a> 和 <a href="https://github.com/Rakanrkk/LeonidaSub/blob/7723bb84babaf6acdcb97dd9252863b5400f67ae/crates/leonida-render/src/overhead.rs#L329-L375">Rakanrkk 的 LeonidaSub</a> 展示编号匹配、按时间分段、双行测量的实现思路。另感谢 VEYRA GameSub 原作者。以上项目均无需随剧情助手安装。</p><p class="sm">图和示例对白均为自制。这个独立项目面向本地双语阅读和语言学习，使用开源组件，未附赠任何游戏文件、台词库或第三方插件。完整来源和许可列于 docs/references.md。</p></section>
+<footer><a href="#top">回到顶部</a><a href="https://github.com/ttk19-ctrl/DualCaption">GitHub 仓库</a><a href="https://github.com/ttk19-ctrl/DualCaption/issues">反馈问题</a><span>本页可以离线阅读。外部参考链接需联网。</span></footer>
+</main></body></html>
