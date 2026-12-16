@@ -180,6 +180,63 @@ class Welcome(unittest.TestCase):
             self.assertFalse(ui.SETTINGS.exists())
         w.deleteLater()
 
+    def test_confirmation_required_and_cancel_safe(self):
+        ui.save({"exe": "demo.exe", "database": "before.db"})
+        with patch.object(ui.engine, "probe", return_value="ze"):
+            w = ui.Window(intro=False)
+            self.wait(w)
+        with patch.object(ui.game_text, "suggest", return_value=self.data), \
+                patch.object(w, "confirm_game_root", return_value="cancel") as confirm, \
+                patch.object(ui.game_text, "build") as extract:
+            w.generate.click()
+            confirm.assert_called_once_with(self.data)
+            extract.assert_not_called()
+        with patch.object(ui.game_text, "suggest", return_value=None), \
+                patch.object(ui.QFileDialog, "getExistingDirectory", return_value=""), \
+                patch.object(ui.game_text, "build") as extract:
+            w.generate.click()
+            extract.assert_not_called()
+        self.assertEqual(w.paths["database"].text(), "before.db")
+        self.assertEqual(ui.settings()["database"], "before.db")
+        w.deleteLater()
+
+    def test_build_from_changed_directory_and_remember(self):
+        ui.save({"exe": "demo.exe", "mode": "e", "database": "before.db"})
+        with patch.object(ui.engine, "probe", return_value="ze"):
+            w = ui.Window(intro=False)
+            self.wait(w)
+        new = self.data/"新目录"
+        result = self.data/"story.db"
+        with patch.object(ui.game_text, "suggest", return_value=self.data), \
+                patch.object(w, "confirm_game_root", side_effect=["change", "accept"]) as confirm, \
+                patch.object(ui.QFileDialog, "getExistingDirectory", return_value=str(new)), \
+                patch.object(ui.game_text, "build", return_value=(result, 4211, False)) as extract:
+            w.generate.click()
+            self.wait(w)
+            self.assertEqual([c.args[0] for c in confirm.call_args_list], [self.data, new])
+            self.assertEqual(extract.call_args.args[0], new)
+        self.assertEqual(ui.settings(), {"exe": "demo.exe", "mode": "e", "database": str(result)})
+        self.assertEqual(w.paths["database"].text(), str(result))
+        self.assertIn("4,211", w.status.text())
+        self.assertIsNone(w.session)
+        w.deleteLater()
+
+    def test_unsupported_game_keeps_import_available(self):
+        ui.save({"database": "prior.db"})
+        with patch.object(ui.engine, "probe", return_value="ze"):
+            w = ui.Window(intro=False)
+            self.wait(w)
+        with patch.object(ui.game_text, "suggest", return_value=self.data), \
+                patch.object(w, "confirm_game_root", return_value="accept"), \
+                patch.object(ui.game_text, "build", side_effect=ValueError(ui.game_text.UNSUPPORTED)):
+            w.generate.click()
+            self.wait(w)
+        self.assertIn("导入字幕", w.status.text())
+        self.assertTrue(w.chooser["database"].isEnabled())
+        self.assertEqual(w.paths["database"].text(), "prior.db")
+        self.assertEqual(ui.settings()["database"], "prior.db")
+        w.deleteLater()
+
     def test_select_window_by_path_only(self):
         w = ui.Window(probe=False)
         remote = self.data/"RemotePlay.exe"
