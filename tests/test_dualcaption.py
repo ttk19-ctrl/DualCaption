@@ -64,7 +64,10 @@ class TextTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 catalog.build(src, self.path)
         self.assertEqual(catalog.validate(self.index), self.index)
-        self.assertEqual(list(self.path.glob("*/story.db")), [self.index])
+        # Windows may expose the temp parent under its 8.3 alias.
+        remaining = list(self.path.glob("*/story.db"))
+        self.assertEqual(len(remaining), 1)
+        self.assertTrue(remaining[0].samefile(self.index))
 
     def test_archive_no_extraction_or_collision(self):
         z = self.path/"demo.zip"
