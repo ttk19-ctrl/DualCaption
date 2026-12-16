@@ -1,49 +1,73 @@
-# DualCaption
+# DualCaption · 游戏中英双语字幕
 
-**在本机对照阅读中英文字幕，边看边学语言。** 给游戏已有的简中字幕补一行英文，或给英文补一行简中。 Windows 本地运行，先用 Windows OCR 读出当前字幕，再查你提供的双语对照表。没有匹配时保留游戏本来的画面。
+**玩 GTA6 时，能不能看着中文跟剧情，同时看到角色说的那句英文？**
 
-[快速开始](#快速开始) · [对照表与排错](docs/guide.md) · [验证记录](docs/validation.md) · [版本记录](CHANGELOG.md) · [隐私与安全](SECURITY.md) · [English](#english)
+有时候只想知道一句话用英语怎么说。等切完字幕语言，那段对话早就过去了。于是我做了 DualCaption，让中英文留在同一个画面里。
 
-![DualCaption 的 Windows 窗口。海港插图中，每句中文下方各有一行斜体英文。](docs/preview.png)
+游戏照常显示字幕。DualCaption 用 Windows OCR 识别屏幕下方的文字，从你提供的中英对照表里找到对应句，再补上一行。开简中可以看英文原句，开英文也可以对照简中。
 
-*图中是程序的排版预览。插图与对白为本项目自制。游戏负责绘制原字幕，实际字号和位置会受游戏设置影响。*
+[下载 v1.8.10 源码 ZIP](https://github.com/ttk19-ctrl/DualCaption/releases/download/v1.8.10/DualCaption-v1.8.10-source.zip) · [安装步骤](#快速开始) · [示例对照表](examples/harbor.tsv) · [使用指南](docs/guide.md) · [English](#english)
+
+> **下载前先看**　需要 Windows 11 x64、Python 3.12 x64、对应语言的 Windows OCR，以及**你有权使用的中英字幕对照表**。英文原句来自表里的英文列。剧情模式不听写语音，也不在线翻译。包内附自写示例，方便先试排版。
+
+![DualCaption 自制海港示例。两个人说话，每句中文下方都有一行稍小的斜体英文。](docs/preview.png)
+
+*图为程序内的双人排版预览。海港插图和对白均为自制。*
+
+## 同一句「好啊」，英文怎么选？
+
+试着先看左边的对话，猜一猜右边会出现哪句英文。两组例子都来自[海港示例表](examples/harbor.tsv)。
+
+| 上一句 | 中文回答 | 表里的英文原句 |
+| --- | --- | --- |
+| 我们就在这里等船吧。 | 好啊。 | *Sounds good.* |
+| 今天还要去书店吗？ | 好啊。 | *I'd love to.* |
+
+等船是在赞同一个提议，去书店是在接受邀请。DualCaption 会参考表里的场景和上一句来区分这两个回答。只读到「好啊」又无法确定上下文时，就保留原字幕，不猜是哪一句。
+
+## 两个人一起说话时
+
+- **看清谁在说哪句。** 行距足够时，每句中文下面紧跟自己的英文。位置太挤时，两句英文按顺序排在下方，最多同时补两句。
+- **让眼睛少追着字跑。** 电影字号用稍小的浅色斜体英文和黑色描边，按可见笔画居中。中文还在原位时尽量保持英文的位置。游戏把中文推上去时，英文也会跟着换行。
+- **换句少闪。** 已确认的新句可以立即接上。短暂漏读时，缺失行最多保留 160 毫秒。另一句仍能核对时可以继续显示。快速换人、字幕被遮挡或对比度太低，仍可能漏句。
 
 ## 快速开始
 
-需要 Windows 11 x64、[Python 3.12 x64](https://www.python.org/downloads/windows/) 和游戏字幕语言对应的 Windows OCR。首次安装需要联网获取两个固定版本的 Python 依赖。后续剧情匹配在本机完成。
+1. **安装。** 准备好 [Python 3.12 x64](https://www.python.org/downloads/windows/) 和游戏当前字幕语言对应的 Windows OCR。到 [Releases](https://github.com/ttk19-ctrl/DualCaption/releases/latest) 下载 `DualCaption-v1.8.10-source.zip`，完整解压到可写目录。双击 `Setup.cmd` 创建独立环境并在本机构建识别程序。首次安装需要联网获取依赖，无需管理员权限。
+2. **先试效果。** 双击 `Check.cmd`，用自写示例检查识别和排版。检查通过后运行 `Start.cmd`，切换单人、双人预览，比较电影、标准和大字三档。到这一步不用打开游戏。
+3. **准备字幕。** 在助手里选与游戏一致的字幕语言，导入自己的对照表。可以照着 [harbor.tsv](examples/harbor.tsv) 做一份。示例表只收录海港对白，实际游戏需要相应的文本。[查看支持的格式](docs/guide.md#自备对照表)
+4. **进入游戏。** 选择实际显示游戏窗口的程序，点「开始监听」，照常启动游戏或切回已运行的游戏。开启游戏原字幕，建议先试 16∶9 无边框窗口。游戏退出后，助手也会退出。
 
-1. 将源码 ZIP 完整解压到自己可写的文件夹。双击 **Setup.cmd** 创建独立环境并用系统编译器构建识别程序。无需管理员权限。
-2. 双击 **Check.cmd**。它用示例句运行真实 OCR，并检查字体、居中、换行和进程退出。看到最后一项 PASS 就可以继续。
-3. 双击 **Start.cmd**。选择与游戏相同的字幕语言。先切换单人和双人预览，试试「电影」与「标准」字号。
-4. 选择真正显示游戏窗口的程序，导入自己有权使用的字幕对照。可用 [harbor.tsv](examples/harbor.tsv) 练习导入。示例只包含几句自写对白。
-5. 点 **开始监听**，再按惯用方式打开游戏。已经运行的游戏也能接入。启用游戏原字幕，建议先用 16∶9 无边框窗口测试。停止监听不关闭游戏，目标进程退出后助手跟着退出。
+## 常见问题
 
-**先确认你有可用的字幕对照。** 下载包不含任何游戏的整套台词、译文、音频、游戏文件或 VEYRA。它不会听写对白或在线翻译。表中没有对应句、游戏没有显示原字幕、画面无法读取时，都可能没有补充字幕。
+**这是 GTA6 的官方插件吗？**
 
-## 为什么这样排
+这是独立开发的 Windows 工具。GTA6 的实机记录来自个人在 VODKA 0.7.6 上使用的本地整合版。这里发布的是通用源码，不含游戏文件、游戏台词、存档、启动器或第三方插件。目前仅提供 Windows 版。
 
-- **读起来稳**　电影预设将补充的英文放在中文下方，用略小的浅色斜体和黑色描边。两人同时说话时，间距够就各自配对。间距太窄时两句英文一起放到底部，按原顺序显示。英文按斜体字形居中。
-- **换句少闪**　短暂漏读和双人对话只认出一人时，共用一次最多 160 毫秒的保留时间。连续漏读不会续期。已确认的新句可以立即替换旧句。
-- **短句不猜**　同一句有多种译文时，可以用表里的场景和上一句消歧。仍无法区分时留空。明确标注其他语种的对白会跳过。
-- **按需识别**　只读前台目标窗口下部的字幕区。空闲时降低轮询频率，多人交接时短时加快。离开游戏就隐藏剧情字幕，恢复前台后重新识别。
-- **附加频道可选**　兼容性检查通过后可加载本机已有的 VEYRA GameSub，显示环境对白、电台、音乐、警用频道。默认关闭。详情见[兼容范围](docs/guide.md#附加频道)。
+**能不能看到游戏里的每句对白？**
 
-## 适用范围
+画面上要有可读的字幕，表里也要有对应句。明确标注其他语种的对白会跳过。最终版实机复测覆盖了 2K 开场，5K 和长段多人场景采用历史记录与离线复核。[查看验证方法和已知限制](docs/validation.md)
 
-当前版本为 **1.8.10**。识别区域和两人对话位置针对画面底部居中的浅色字幕调校，优先适配 16∶9。超宽屏、专属全屏、自定义字幕框和其他游戏的版式可能需要调整。窗口测试不代表任一游戏的帧率或字幕命中率。
+**已经在用 VEYRA，还需要改设置吗？**
 
-已有自定义启动器或旧版宿主的用户，请避免在同一窗口叠加两套助手。此项目不启动游戏，不更改游戏设置、系统输入法或存档。
+剧情对照可独立运行。电台、音乐和环境对白等附加频道需要另行准备兼容的本地 VEYRA GameSub，默认关闭。已有整合版时，避免在同一游戏窗口同时运行两套字幕助手。[查看附加频道](docs/guide.md#附加频道)
 
-## 如何用它练习听读
+**屏幕内容会传出去吗？**
 
-先用自制的「海港」示例熟悉排版。练习时可先看原文，再对照另一行确认语气。遇到同一句短答有多种说法时，用前一句和场景编号来区分。请只导入自己创作或有权使用的材料，分享问题时用自写句子复现。
+剧情识别和查表在本机完成，只读取前台目标窗口下部的字幕区域。切出游戏会暂停剧情识别。可选的第三方音频频道有单独的运行方式，详见[隐私与安全](SECURITY.md)。
+
+有中文却没有英文时，先查[常见问题与排错](docs/guide.md#遇到问题)。反馈漏句或跳动时，请用 A、B 代替实际台词，注明窗口尺寸、字幕字号和出现顺序。[提交问题](https://github.com/ttk19-ctrl/DualCaption/issues/new?template=bug.md)
 
 ## English
 
-DualCaption is a local Windows overlay for bilingual reading and language learning. It matches visible Simplified Chinese or English subtitles to a parallel text you create or have permission to use. The settings window is in Simplified Chinese. There is no bundled game script, speech recognition or translation service.
+DualCaption adds a second line to visible Simplified Chinese or English game subtitles on Windows. It started with a question while playing GTA VI. Could I follow the story in Chinese and still see the original English phrasing?
 
-On Windows 11 x64, install Python 3.12 x64 and the Windows OCR pack for the displayed language. Extract the source, run **Setup.cmd**, **Check.cmd**, then **Start.cmd**. Pick the game window's executable, import a UTF-8 TSV with `zh` and `en` columns, click **开始监听** and launch the game as usual. The tool follows the selected process and exits with it. Third-party audio integration is optional and disabled by default.
+Windows OCR reads the visible line and looks it up in a bilingual table you supply. The story overlay runs locally. It does not transcribe speech or generate translations. This independent project includes original examples and no game scripts or third-party plugins.
+
+On Windows 11 x64, install Python 3.12 x64 and Windows OCR for the displayed language. Extract the [source ZIP](https://github.com/ttk19-ctrl/DualCaption/releases/latest), then run `Setup.cmd`, `Check.cmd` and `Start.cmd` in order. The interface is in Simplified Chinese. Preview the layout, import your own [parallel text](examples/harbor.tsv), select the game executable and click **开始监听**.
 
 ## 开发和许可
 
-参见[开发与测试](CONTRIBUTING.md)。自制代码和示例采用 [MIT](LICENSE)。本项目独立开发。各项第三方程序、字体、资源和用户提供的内容分别遵循其原有许可。
+[开发与测试](CONTRIBUTING.md) · [版本记录](CHANGELOG.md) · [MIT 许可](LICENSE)
+
+本项目的原创代码、文档和示例采用 MIT 许可。第三方程序、字体与用户提供的内容分别遵循各自的许可。
