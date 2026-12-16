@@ -26,4 +26,12 @@ Windows x64 使用 Python 3.12。先运行 Setup.cmd，再在仓库根目录用 
 
 ## 发布
 
-版本号位于 engine.py。更新版本记录，核对 tools/package.py 的文件白名单，审阅 Git 变更。打包脚本在 dist 目录生成 ZIP 和 SHA-256 摘要。只分享经过检查的源码包。测试或发布流程均不代替用户执行公开发布。
+版本号位于 engine.py。更新版本记录，核对 tools/package.py 的文件白名单和 tools/build_installer.py 的安装清单，审阅 Git 变更。源码包可单独构建，安装版另需官方 Inno Setup 7.1.1。验证编译器签名后在仓库根目录运行以下命令，替换最后一个参数为自己的 ISCC.exe 路径。
+
+```powershell
+& .\.venv\Scripts\python.exe -I -B -X utf8 tools\build_installer.py "路径\ISCC.exe"
+```
+
+脚本在 `dist` 生成源码 ZIP、Windows 联网安装器和各自的 SHA-256 文件。它从白名单源码包构建隔离的临时目录，重新编译识别器并检查待安装文件列表。运行时下载地址和摘要在 `tools/windows.iss`。更新依赖时同步核对官方版本与 requirements.txt，修改后要重新安装测试。
+
+发布前在干净的 Windows 11 x64 环境下逐项验证安装、首次试读、缺少语言、保存设置、重装、卸载与内置文档。核对发布包不含用户数据、实机图片和字幕库。CI 只验证源码侧，不负责对外发布。

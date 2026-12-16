@@ -6,6 +6,7 @@
 !/dialogue.py
 !/dualcaption.py
 !/engine.py
+!/game_finder.py
 !/loopback.py
 !/preview.py
 !/session.py
@@ -35,6 +36,10 @@
 !/tests/test_*.py
 !/tools/
 !/tools/package.py
+!/tools/build_installer.py
+!/tools/windows.iss
+!/docs/first-run.png
+!/docs/start.html
 .venv/
 local/
 dist/

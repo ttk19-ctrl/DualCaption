@@ -119,11 +119,19 @@ def recognize(path, languages):
         while time.monotonic() < deadline and not story.error:
             cue = story.current()
             if cue and cue[0] == target:
-                return
-            QTest.qWait(20)
-        raise RuntimeError("Synthetic OCR did not resolve. Check the Windows language pack and fonts.")
+                return text, target
+            time.sleep(.02)
+        raise RuntimeError("示例未能识别。请检查 Windows 语言包与字体，或改用另一种字幕语言。")
     finally:
         story.close()
+
+
+def demo(mode):
+    if mode not in engine.probe():
+        raise RuntimeError("缺少所选语言的文字识别，请点「语言设置」安装后再试。")
+    with tempfile.TemporaryDirectory() as tmp:
+        index = catalog.build(engine.ROOT/"examples/harbor.tsv", tmp)
+        return recognize(index, mode)
 
 
 def check(app, window_type, preview=False):
@@ -142,7 +150,11 @@ def check(app, window_type, preview=False):
         path = engine.ROOT / "docs" / "preview.png"
         path.parent.mkdir(exist_ok=True)
         assert window.grab().save(str(path))
-        print("Created docs/preview.png")
+        window.guide(True)
+        QTest.qWait(60)
+        assert window.grab().save(str(path.with_name("first-run.png")))
+        window.guide(False)
+        print("Created docs/preview.png and docs/first-run.png")
     window.switch()
     window.mode.setCurrentIndex(1)
     window.size_pick.setCurrentIndex(2)

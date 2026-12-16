@@ -47,17 +47,19 @@ def hint(exc):
     return "操作没有完成，请检查文件权限、格式和可用空间。"
 
 
-from PySide6.QtCore import QThread, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtCore import QThread, Qt, Signal, QUrl, QSaveFile, QIODevice
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QIcon, QDesktopServices
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog,
                                QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QVBoxLayout, QWidget)
+                               QPushButton, QVBoxLayout, QWidget, QMessageBox,
+                               QInputDialog, QStackedWidget)
 
 from preview import Preview
 from session import Session
 import bridge
 import windows_game as win
+import game_finder
 
 
 class Task(QThread):
@@ -77,6 +79,7 @@ class Task(QThread):
 STYLE = """
 QWidget { background: #f4f6f9; color: #1b2c40; font-size: 14px; }
 QLabel#brand { font: 700 26px 'Segoe UI'; letter-spacing: -0.7px; }
+QLabel#step { color: #105c53; font-size: 15px; font-weight: bold; }
 QLabel#tag { color: #596b80; font-size: 13px; }
 QLabel#status { color: #53647b; font-size: 13px; }
 QLabel#health { color: #146356; background: #def3e9; border-radius: 12px; padding: 5px 12px; font-size: 12px; }
@@ -110,10 +113,13 @@ class Picker(QComboBox):
 
 
 class Window(QWidget):
-    def __init__(self, probe=True):
+    def __init__(self, probe=True, intro=None):
         super().__init__()
         self.session = self.task = None
-        self.options = settings()
+        self.options = settings() if probe else {}
+        self.languages = None
+        self.auto_find = probe and not self.options.get("exe")
+        self.in_guide = False
         self.setWindowTitle("DualCaption  ·  " + engine.VERSION)
         self.setStyleSheet(STYLE)
         self.setMinimumWidth(690)
@@ -129,6 +135,12 @@ class Window(QWidget):
         head.addStretch()
         self.health = QLabel("正在检查 OCR", objectName="health")
         head.addWidget(self.health)
+        self.help = QPushButton("使用指南")
+        self.help.clicked.connect(lambda: self.guide(not self.in_guide))
+        head.addWidget(self.help)
+        self.manual = QPushButton("图文教程")
+        self.manual.clicked.connect(self.open_manual)
+        head.addWidget(self.manual)
         body.addLayout(head)
         self.preview = Preview()
         body.addWidget(self.preview)
@@ -155,6 +167,10 @@ class Window(QWidget):
         self.size_pick.setAccessibleName("补充字幕字号")
         row.addWidget(self.size_pick)
         row.addStretch()
+        self.find_game = QPushButton("查找 GTA6")
+        self.find_game.setToolTip("查找运行中的窗口和常用游戏目录，也可以指定自己的安装文件夹")
+        self.find_game.clicked.connect(lambda: self.locate_game(False))
+        row.addWidget(self.find_game)
         self.swap = QPushButton("切换单人预览")
         self.swap.clicked.connect(self.switch)
         row.addWidget(self.swap)
@@ -180,18 +196,48 @@ class Window(QWidget):
             if k == "folder":
                 self.optional = QCheckBox("接入 VEYRA 附加频道（可选，使用所选进程的音频）")
                 self.optional.toggled.connect(self.show_folder)
-                grid.addWidget(self.optional, i, 0, 1, 3)
+                grid.addWidget(self.optional, i, 0, 1, 4)
                 i += 1
             tag = QLabel(label)
             if k == "folder":
                 self.folder_tag = tag
             grid.addWidget(tag, i, 0)
-            grid.addWidget(edit, i, 1)
-            grid.addWidget(pick, i, 2)
+            grid.addWidget(edit, i, 1, 1, 2 if k == "folder" else 1)
+            grid.addWidget(pick, i, 3 if k == "folder" else 2)
+        self.from_window = QPushButton("从窗口选")
+        self.from_window.clicked.connect(self.pick_visible)
+        self.template = QPushButton("保存示例表")
+        self.template.clicked.connect(self.export_example)
+        grid.addWidget(self.from_window, 0, 3)
+        grid.addWidget(self.template, 1, 3)
         self.show_folder(False)
         grid.setColumnStretch(1, 1)
         box.addLayout(grid)
-        body.addWidget(self.controls)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.controls)
+        self.welcome = QWidget()
+        steps = QGridLayout(self.welcome)
+        steps.setContentsMargins(0, 0, 0, 0)
+        steps.setHorizontalSpacing(14)
+        steps.setVerticalSpacing(8)
+        steps.setColumnStretch(1, 1)
+        for i, (title, detail, button, click) in enumerate((
+            ("01   检查语言", "看右上角的识别状态。缺少简中或英文时，在 Windows 补装。", "语言设置", self.language_settings),
+            ("02   试读字幕", "用上方的灯塔对白测试识别，不需要打开游戏。", "试一条字幕", self.try_demo),
+            ("03   准备对照", "照示例填写中英原句。实际游戏要自备有权使用的字幕表。", "保存示例表", self.export_example),
+            ("04   进入游戏", "进入设置后自动查找 GTA6，确认程序、导入表，再开始监听。", "PS5 说明", self.remote_help),
+        )):
+            steps.addWidget(QLabel(title, objectName="step"), i, 0)
+            desc = QLabel(detail)
+            desc.setWordWrap(True)
+            steps.addWidget(desc, i, 1)
+            btn = QPushButton(button)
+            btn.clicked.connect(click)
+            steps.addWidget(btn, i, 2)
+            if i == 1:
+                self.try_button = btn
+        self.pages.addWidget(self.welcome)
+        body.addWidget(self.pages)
         body.addStretch()
         foot = QHBoxLayout()
         foot.setSpacing(20)
@@ -201,14 +247,154 @@ class Window(QWidget):
         self.status.setMinimumHeight(42)
         foot.addWidget(self.status, 1)
         self.go = QPushButton("开始监听", objectName="go")
-        self.go.clicked.connect(self.toggle)
+        self.go.clicked.connect(self.primary)
         foot.addWidget(self.go)
         body.addLayout(foot)
         self.mode.currentIndexChanged.connect(self.update_preview)
         self.size_pick.currentIndexChanged.connect(self.update_preview)
         self.update_preview()
+        self.guide((probe and not self.options.get("exe")) if intro is None else intro)
         if probe:
             self.work(lambda _: engine.probe(), self.health_result)
+
+    def guide(self, show):
+        if self.task or self.session:
+            return
+        self.in_guide = show
+        self.pages.setCurrentWidget(self.welcome if show else self.controls)
+        self.help.setVisible(not show)
+        self.manual.setVisible(show)
+        self.go.setText("进入设置" if show else "开始监听")
+        if show:
+            self.status.setText("第一次使用？先点「试一条字幕」。示例不会读取桌面或改动你的字幕表。")
+        elif self.languages is not None and self.mode.currentData() not in self.languages:
+            self.status.setText("缺少所选语言的文字识别。请在「使用指南」里打开「语言设置」。")
+        elif self.paths["exe"].text() and self.paths["database"].text():
+            self.status.setText("已记住上次的选择。开始监听后切回游戏即可。")
+        else:
+            self.status.setText("按画面选择原字幕语言，再选游戏窗口并导入自己的对照表。")
+
+    def primary(self):
+        if self.in_guide:
+            self.guide(False)
+            if self.auto_find and not self.paths["exe"].text():
+                self.auto_find = False
+                self.locate_game(True)
+        else:
+            self.toggle()
+
+    def locate_game(self, automatic):
+        self.status.setText("正在查找 GTA6 窗口和常用安装目录…")
+        self.work(lambda _: game_finder.discover(),
+                  lambda choices: self.game_results(choices, automatic))
+
+    def game_results(self, choices, automatic=False, custom=False):
+        if automatic and len(choices) != 1:
+            if choices:
+                self.status.setText("找到多个可能的游戏程序。点「查找 GTA6」选择要使用的版本。")
+            else:
+                self.status.setText("未找到 GTA6。点「查找 GTA6」指定目录，或用「从窗口选」选择前台程序。")
+            return
+        if not choices and custom:
+            self.status.setText("此目录未找到匹配的程序。请用「选择程序」或「从窗口选」。")
+            return
+        if len(choices) == 1 and (automatic or custom):
+            path = choices[0]
+        else:
+            items = [str(p) for p in choices]
+            if not custom:
+                items.append("另选游戏或启动器目录…")
+            if choices:
+                label, ok = QInputDialog.getItem(self, "查找 GTA6", "确认实际显示游戏画面的程序或指定目录。",
+                                                 items, 0, False)
+                if not ok or label not in items:
+                    self.status.setText("保留当前选择。")
+                    return
+            else:
+                label = items[-1]
+            if not custom and label == items[-1]:
+                folder = QFileDialog.getExistingDirectory(self, "选择 GTA6 或显示游戏画面的程序所在目录")
+                if not folder:
+                    self.status.setText("保留当前选择。")
+                    return
+                self.status.setText("正在查找所选文件夹…")
+                self.work(lambda _: game_finder.in_folders([Path(folder)]),
+                          lambda found: self.game_results(found, custom=True))
+                return
+            path = choices[items.index(label)]
+        self.show_path("exe", str(path))
+        self.status.setText("已填入 " + path.name + "。请确认路径和字幕语言，导入自己的对照表后开始监听。")
+
+    def try_demo(self):
+        from checks import demo
+        mode = self.mode.currentData()
+        # Let first-time users with only English OCR try the preview too.
+        if self.languages and mode not in self.languages:
+            mode = self.languages[0]
+        self.status.setText("正在识别自制示例，不读取桌面…")
+        self.work(lambda _: demo(mode), self.demo_done)
+
+    def demo_done(self, result):
+        self.status.setText("识别成功    " + result[0] + "   →   " + result[1])
+
+    def save_example(self, path):
+        data = (engine.ROOT/"examples/harbor.tsv").read_bytes()
+        dest = QSaveFile(str(path))
+        if (not dest.open(QIODevice.OpenModeFlag.WriteOnly) or dest.write(data) != len(data)
+                or not dest.commit()):
+            raise OSError("无法保存示例表")
+
+    def export_example(self):
+        filename = QFileDialog.getSaveFileName(self, "另存为自制示例表", "DualCaption-示例.tsv",
+                                               "制表符分隔文本 (*.tsv)")[0]
+        if not filename:
+            return
+        path = Path(filename)
+        if path.suffix.lower() != ".tsv":
+            self.status.setText("请保留 .tsv 扩展名，另存为新文件。")
+            return
+        try:
+            self.save_example(path)
+            self.status.setText("示例已保存。用电子表格编辑 zh 和 en 两列，以 UTF-8 制表符格式保存后导入。")
+        except OSError:
+            self.status.setText("保存失败，请检查写入权限或选择其他目录。")
+
+    def language_settings(self):
+        if not QDesktopServices.openUrl(QUrl("ms-settings:regionlanguage")):
+            self.status.setText("请打开 Windows 设置 → 时间和语言 → 语言和区域。")
+            return
+        self.status.setText("打开对应语言的「语言选项」安装文字识别，完成后重开助手。")
+
+    def open_manual(self):
+        path = engine.ROOT/"docs/start.html"
+        if not path.is_file() or not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+            self.status.setText("请在安装目录打开 docs 文件夹中的 start.html。")
+
+    def remote_help(self):
+        QMessageBox.information(self, "PS5 串流 · 实验性用法",
+            "助手运行在 Windows 电脑上。字幕只显示在电脑端。\n\n"
+            "1. 在 PS5 的「设定 → 系统 → 远程游玩」中启用该功能。\n"
+            "2. 在电脑上用官方 PS Remote Play 连上主机，开启游戏字幕。\n"
+            "3. 回到本助手，进入设置，从窗口选串流程序，再导入对应字幕表。\n"
+            "4. 开始监听，切回串流窗口。建议用 16∶9 并保持前台。\n\n"
+            "尚无 PS5 真机验证。串流压缩、黑屏或画面受限时可能无法识别。"
+            "请勿绕过保护。主机和直连电视不会显示本助手的字幕。")
+
+    def pick_visible(self):
+        try:
+            paths = win.visible_programs()
+        except OSError:
+            paths = []
+        if not paths:
+            self.status.setText("没找到可选窗口，请先打开游戏或用「选择程序」手动指定。")
+            return
+        names = [p.name for p in paths]
+        labels = [p.name if names.count(p.name) == 1 else str(p) for p in paths]
+        chosen, ok = QInputDialog.getItem(self, "选择正在运行的程序",
+            "选择实际显示画面的程序。PS5 串流请选 PS Remote Play 对应进程。", labels, 0, False)
+        if ok and chosen in labels:
+            self.show_path("exe", str(paths[labels.index(chosen)]))
+            self.status.setText("已选择窗口。请核对程序路径和原字幕语言，开始监听后切回该窗口。")
 
     def show_folder(self, show):
         for w in (self.paths["folder"], self.chooser["folder"], self.folder_tag):
@@ -231,10 +417,15 @@ class Window(QWidget):
         self.preview.update()
 
     def health_result(self, languages):
+        self.languages = languages
+        if not languages:
+            self.health.setStyleSheet("color: #794726; background: #fff0d9;")
         self.health.setText({"ze": "●  中英文识别就绪", "z": "●  简中识别就绪",
                              "e": "●  英文识别就绪"}.get(languages, "缺少 OCR"))
         if not languages:
-            self.status.setText("请先安装 Windows 对应语言的光学字符识别功能。")
+            self.status.setText("未检测到文字识别。请在「使用指南」打开「语言设置」，补装后重启助手。")
+        elif self.mode.currentData() not in languages:
+            self.status.setText("只检测到一种识别语言。可以先试用，正式使用前请检查游戏的字幕语言。")
 
     def work(self, action, callback):
         if self.task or self.session:
@@ -243,13 +434,15 @@ class Window(QWidget):
         self.callback = callback
         self.task.message.connect(self.status.setText)
         self.task.finished.connect(self.complete)
-        self.controls.setEnabled(False)
+        self.pages.setEnabled(False)
+        self.help.setEnabled(False)
         self.go.setEnabled(False)
         self.task.start()
 
     def complete(self):
         task, self.task = self.task, None
-        self.controls.setEnabled(True)
+        self.pages.setEnabled(True)
+        self.help.setEnabled(True)
         self.go.setEnabled(True)
         task.deleteLater()
         if task.error:
@@ -319,12 +512,14 @@ class Window(QWidget):
         self.session.ended.connect(self.ended)
         self.go.setText("停止监听")
         self.controls.setEnabled(False)
+        self.help.setEnabled(False)
         self.session.start()
 
     def reset(self, message):
         self.session.deleteLater()
         self.session = None
         self.controls.setEnabled(True)
+        self.help.setEnabled(True)
         self.go.setText("开始监听")
         self.status.setText(message)
 
@@ -363,13 +558,14 @@ def main():
     app = QApplication([])
     app.setFont(QFont("Microsoft YaHei UI", 10))
     app.setApplicationName("DualCaption")
+    if (engine.ROOT/"DualCaption.ico").is_file():
+        app.setWindowIcon(QIcon(str(engine.ROOT/"DualCaption.ico")))
     if args.check or args.preview:
         from checks import check
         check(app, Window, preview=args.preview)
         return 0
     lock = win.single_instance()
     if not lock:
-        from PySide6.QtWidgets import QMessageBox
         QMessageBox.information(None, "DualCaption", "已有一个窗口在运行。")
         return 0
     try:

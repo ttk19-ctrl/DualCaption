@@ -14,7 +14,7 @@ LOCAL = ROOT / "local"
 READER = LOCAL / "CaptionReader.exe"
 MANIFEST = LOCAL / "build.json"
 SOURCE = ROOT / "CaptionReader.cs"
-VERSION = "1.8.10"
+VERSION = "1.9.0"
 
 
 def digest(path):
@@ -65,12 +65,12 @@ def probe():
         if manifest != {"source": digest(SOURCE), "reader": digest(READER)}:
             raise ValueError()
     except (OSError, ValueError) as exc:
-        raise RuntimeError("识别组件缺失或已变更，请重新运行 Setup.cmd。") from exc
+        raise RuntimeError("识别组件缺失或已变更。请重新运行安装程序，源码版请运行 Setup.cmd。") from exc
     p = subprocess.run([str(READER), "--test"], input=b"quit\n", capture_output=True,
                        cwd=ROOT, env=worker_env(), timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
     reply = p.stdout.strip()
     if p.returncode == 3:
         return ""
     if p.returncode or reply not in (b"ready\tze", b"ready\tz", b"ready\te"):
-        raise RuntimeError("Windows OCR 自检未通过，请运行 Check.cmd。")
+        raise RuntimeError("文字识别自检未通过，请检查 Windows 语言选项后重试。")
     return reply[6:].decode("ascii")

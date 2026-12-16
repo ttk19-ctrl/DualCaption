@@ -1,5 +1,6 @@
 """Find a window by image path. Never execute the selected file."""
 import ctypes as c, ctypes.wintypes as wt
+import os
 from pathlib import Path
 from loopback import kernel as k, P,U
 u=c.WinDLL("user32")
@@ -46,6 +47,47 @@ def image_path(handle):
     n=U(len(buf))
     if k.QueryFullProcessImageNameW(handle,0,buf,c.byref(n)):
         return Path(buf.value)
+
+
+_ENUM = c.WINFUNCTYPE(wt.BOOL, P, wt.LPARAM)
+u.EnumWindows.argtypes = [_ENUM, wt.LPARAM]
+u.IsWindowVisible.argtypes = [P]
+
+
+def window_pids():
+    """Only process IDs of visible top-level windows. Never read titles."""
+    pids = set()
+
+    @_ENUM
+    def collect(hwnd, unused):
+        if u.IsWindowVisible(hwnd):
+            pid = U()
+            u.GetWindowThreadProcessId(hwnd, c.byref(pid))
+            if pid.value and pid.value != os.getpid():
+                pids.add(pid.value)
+        return True
+
+    u.EnumWindows(collect, 0)
+    return pids
+
+
+def visible_programs():
+    paths = set()
+    for pid in window_pids():
+        h = k.OpenProcess(0x1000, False, pid)
+        if h:
+            try:
+                path = image_path(h)
+                if (path and path.suffix.lower() == ".exe"
+                        and path.name.lower() not in ("explorer.exe", "shellexperiencehost.exe",
+                                                      "applicationframehost.exe", "searchhost.exe",
+                                                      "startmenuexperiencehost.exe")):
+                    paths.add(path)
+            finally:
+                k.CloseHandle(h)
+    return sorted(paths, key=lambda p: (p.name.lower() != "remoteplay.exe", p.name.lower(), p))
+
+
 def running(exe):
     exe=Path(exe).resolve(strict=True)
     snap=k.CreateToolhelp32Snapshot(2,0)
@@ -53,9 +95,10 @@ def running(exe):
     e=Entry()
     e.size=c.sizeof(e)
     try:
+        visible = window_pids()
         found=k.Process32FirstW(snap,c.byref(e))
         while found:
-            if e.name.casefold()==exe.name.casefold():
+            if e.pid in visible and e.name.casefold()==exe.name.casefold():
                 h=k.OpenProcess(0x101000,False,e.pid)
                 if h:
                     if image_path(h)==exe:return e.pid,h
