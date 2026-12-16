@@ -40,7 +40,7 @@ Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 [Messages]
 WizardReady=安装 DualCaption 双语字幕助手
 ReadyLabel1=安装到当前用户。自动下载并核对约 94 MB 的 Python 和界面组件，安装后直接打开使用指南。
-ReadyLabel2b=不含游戏或游戏字幕库。可先试用自制示例，再导入自己的中英字幕表。
+ReadyLabel2b=不含游戏或游戏字幕库。可从兼容的本机游戏生成中英对照，或导入自己的字幕表。
 ButtonInstall=一键安装(&I)
 
 [Files]

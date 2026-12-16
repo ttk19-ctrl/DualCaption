@@ -17,7 +17,7 @@ PAYLOAD = """
 LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md requirements.txt
 docs/guide.md docs/validation.md docs/references.md docs/preview.png docs/first-run.png docs/start.html
 tools/windows.iss .github/ISSUE_TEMPLATE/bug.md
-examples/harbor.tsv CaptionReader.cs dualcaption.py engine.py game_finder.py catalog.py checks.py
+examples/harbor.tsv CaptionReader.cs dualcaption.py engine.py game_finder.py game_text.py catalog.py checks.py
 preview.py session.py windows_game.py bridge.py loopback.py dialogue.py story_reader.py story.qml
 """.split()
 
