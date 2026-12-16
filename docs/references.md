@@ -15,7 +15,8 @@
 ## 兼容性与边界
 
 - 感谢 **VEYRA GameSub** 的原作者。它是用户可选的独立工具。附加频道需要本机已有的兼容版本和所需资源，默认关闭。项目不提供第三方程序或字幕资源。[接入方法和限制](guide.md#附加频道)
-- **VODKA 0.7.6** 只用于早期个人整合版的验证记录。通用助手不依赖该启动器。游戏与各商标归各自权利人所有。本项目与 Rockstar Games、PlayStation、上述项目及其作者没有官方合作关系。
+- **本机建库**　[读取和配对代码](../game_text.py)由本项目实现，使用 Python 标准库 zlib、hashlib 和 SQLite。开发时以既有本地索引交叉核对编号与文本，运行时不依赖外部索引或在线字幕服务。[验证范围](validation.md)
+- **VODKA 和 LARP** 可提供本地游戏目录提示。早期个人整合版在 VODKA 0.7.6 上验证。可手动选择目录，通用助手不依赖这些启动器。游戏与各商标归各自权利人所有。本项目与 Rockstar Games、PlayStation、上述项目及其作者没有官方合作关系。
 - **PS5** 的实验用法依据索尼的 [从 Windows 电脑控制 PS5 主机](https://remoteplay.dl.playstation.net/remoteplay/lang/cs/1100001.html)。该指南说明如何串流，未验证 DualCaption 的兼容性。
 
 ## 安装时从哪里获取组件
