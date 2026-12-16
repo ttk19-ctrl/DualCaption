@@ -1,0 +1,30 @@
+name: Windows checks
+'on':
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Verify pinned Windows wheels
+        run: >-
+          python -I -m pip --isolated install --only-binary=:all: --require-hashes -r requirements.txt
+      - name: Compile local reader
+        run: python -I -B -X utf8 dualcaption.py --build
+      - name: Run tests without a game or OCR language pack
+        run: python -I -B -X utf8 -m unittest discover -s tests -v
+      - name: Check the source archive
+        run: python -I -B -X utf8 tools/package.py
