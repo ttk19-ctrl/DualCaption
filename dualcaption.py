@@ -60,6 +60,7 @@ from session import Session
 import bridge
 import windows_game as win
 import game_finder
+import game_text
 
 
 class Task(QThread):
@@ -181,7 +182,7 @@ class Window(QWidget):
         self.chooser = {}
         for i, (k, label, button, tip) in enumerate((
             ("exe", "游戏程序", "选择程序", "选择实际显示游戏窗口的 .exe，仅用来识别进程"),
-            ("database", "字幕对照", "导入字幕", "导入本地 TSV、ZIP 或已有的 story.db"),
+            ("database", "字幕对照", "导入字幕", "可从本机游戏生成，或导入 TSV、ZIP、story.db"),
             ("folder", "附加频道", "选择目录", "选择本机可信的 GameSub 文件夹"),
         )):
             edit = QLineEdit()
@@ -206,10 +207,11 @@ class Window(QWidget):
             grid.addWidget(pick, i, 3 if k == "folder" else 2)
         self.from_window = QPushButton("从窗口选")
         self.from_window.clicked.connect(self.pick_visible)
-        self.template = QPushButton("保存示例表")
-        self.template.clicked.connect(self.export_example)
+        self.generate = QPushButton("从游戏生成")
+        self.generate.setToolTip("确认 GTA6 本体目录后，在本机生成中英对照。仅支持已验证的资源版本。")
+        self.generate.clicked.connect(self.generate_game)
         grid.addWidget(self.from_window, 0, 3)
-        grid.addWidget(self.template, 1, 3)
+        grid.addWidget(self.generate, 1, 3)
         self.show_folder(False)
         grid.setColumnStretch(1, 1)
         box.addLayout(grid)
@@ -224,8 +226,8 @@ class Window(QWidget):
         for i, (title, detail, button, click) in enumerate((
             ("01   检查语言", "看右上角的识别状态。缺少简中或英文时，在 Windows 补装。", "语言设置", self.language_settings),
             ("02   试读字幕", "用上方的灯塔对白测试识别，不需要打开游戏。", "试一条字幕", self.try_demo),
-            ("03   准备对照", "照示例填写中英原句。实际游戏要自备有权使用的字幕表。", "保存示例表", self.export_example),
-            ("04   进入游戏", "进入设置后自动查找 GTA6，确认程序、导入表，再开始监听。", "PS5 说明", self.remote_help),
+            ("03   准备对照", "兼容的 GTA6 可在设置中点「从游戏生成」。也可以导入自己的表。", "保存示例表", self.export_example),
+            ("04   进入游戏", "确认程序和字幕语言，等对照表就绪后点「开始监听」，切回游戏。", "PS5 说明", self.remote_help),
         )):
             steps.addWidget(QLabel(title, objectName="step"), i, 0)
             desc = QLabel(detail)
@@ -272,7 +274,7 @@ class Window(QWidget):
         elif self.paths["exe"].text() and self.paths["database"].text():
             self.status.setText("已记住上次的选择。开始监听后切回游戏即可。")
         else:
-            self.status.setText("按画面选择原字幕语言，再选游戏窗口并导入自己的对照表。")
+            self.status.setText("选好游戏程序和原字幕语言，再点「从游戏生成」或「导入字幕」。")
 
     def primary(self):
         if self.in_guide:
@@ -323,7 +325,54 @@ class Window(QWidget):
                 return
             path = choices[items.index(label)]
         self.show_path("exe", str(path))
-        self.status.setText("已填入 " + path.name + "。请确认路径和字幕语言，导入自己的对照表后开始监听。")
+        self.status.setText("已填入 " + path.name + "。请核对程序和字幕语言，再点「从游戏生成」或「导入字幕」。")
+
+    def confirm_game_root(self, folder):
+        box = QMessageBox(self)
+        box.setWindowTitle("从本机 GTA6 生成中英对照")
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(f"确认游戏本体目录\n{folder}")
+        box.setInformativeText(
+            "仅使用你有权读取的本地副本。确认后只读剧情包中的中英文资源，"
+            "不会联网或修改游戏。\n\n首次建议预留 300 MB。生成的对照表只保存在本机，"
+            "通过检查后将选为当前字幕库。")
+        yes = box.addButton("确认生成", QMessageBox.ButtonRole.AcceptRole)
+        change = box.addButton("另选目录", QMessageBox.ButtonRole.ActionRole)
+        cancel = box.addButton("取消", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        box.exec()
+        if box.clickedButton() is yes:
+            return "accept"
+        return "change" if box.clickedButton() is change else "cancel"
+
+    def generate_game(self):
+        folder = game_text.suggest(self.paths["exe"].text())
+        while True:
+            if folder is None:
+                choice = QFileDialog.getExistingDirectory(self, "选择含 pack 文件夹的 GTA6 本体目录")
+                if not choice:
+                    break
+                folder = Path(choice)
+            answer = self.confirm_game_root(folder)
+            if answer == "accept":
+                self.work(lambda progress: game_text.build(folder, engine.LOCAL/"library", progress),
+                          self.generated)
+                return
+            if answer != "change":
+                break
+            folder = None
+        self.status.setText("已取消生成，保留原有字幕选择。")
+
+    def generated(self, result):
+        path, count, reused = result
+        options = settings()
+        options["database"] = str(path)
+        save(options)
+        self.show_path("database", str(path))
+        action = "已复用" if reused else "已生成"
+        step = "点击「开始监听」后切回游戏。" if self.paths["exe"].text() else "请先选择游戏程序。"
+        self.status.setText(f"{action} {count:,} 组本地中英对照。{step}")
 
     def try_demo(self):
         from checks import demo
@@ -481,7 +530,7 @@ class Window(QWidget):
         options.update(mode=self.mode.currentData(), scale=self.size_pick.currentData())
         use_audio = self.optional.isChecked()
         for field, message in (("exe", "请选择实际显示游戏窗口的程序。"),
-                               ("database", "请先导入本地对照表，可用 examples 里的 TSV 试用。"),
+                               ("database", "请先点「从游戏生成」或「导入字幕」准备本地对照表。"),
                                ("folder", "请指定本机可信的 GameSub 文件夹，或取消勾选附加频道。")):
             if not options[field] and (field != "folder" or use_audio):
                 self.status.setText(message)

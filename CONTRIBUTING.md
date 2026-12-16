@@ -18,6 +18,8 @@ Windows x64 使用 Python 3.12。先运行 Setup.cmd，再在仓库根目录用 
 | 文件 | 职责 |
 | --- | --- |
 | dualcaption.py、preview.py | 设置窗口、异步导入、示意图 |
+| game_finder.py、game_text.py | 查找程序、确认后只读本机文本、按编号配对与私有缓存 |
+| tests/test_game_text.py | 运行时构造自制表，测试重排、冲突、损坏与缓存。不得提交真实资源片段 |
 | catalog.py、dialogue.py | 对照表索引、短句匹配、双人对白 |
 | CaptionReader.cs、engine.py | Windows OCR、编译与校验 |
 | story_reader.py、story.qml | 识别节奏、换句缓冲、双语排版 |
