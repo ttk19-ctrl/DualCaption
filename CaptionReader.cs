@@ -25,7 +25,7 @@ class CaptionReader : IDisposable {
     int[] projection, columns;
     string cached="",geometry="",rowGap="";
     string Position(){return geometry+(matte>0 || rowGap.Length>0 ? ","+matte : "")+rowGap;}
-    int lastMatte,pendingMatte,prevUpperEnd,prevLowerTop;
+    int lastMatte,pendingMatte,prevUpperEnd,prevLowerTop,prevDivider2;
     bool upperInk;
     Func<string,string> retry;
     readonly List<FontFamily> fonts=new List<FontFamily>();
@@ -153,7 +153,7 @@ class CaptionReader : IDisposable {
             }
         }finally{crop.UnlockBits(bits);}
     }
-    struct Band {public int l,t,r,b,score,split,divider,upperEnd,lowerTop,ul,ur,ll,lr;public bool multiline;}
+    struct Band {public int l,t,r,b,score,split,divider,upperEnd,lowerTop,ul,ur,ll,lr,divider2,middleTop,middleEnd;public bool multiline;}
     // The game pushes older turns upwards by ~5.66% of the client height.
     // The newest short reply can have much less white ink than the older row,
     // especially with a coloured speaker name. Use this rule only in the two
@@ -169,6 +169,21 @@ class CaptionReader : IDisposable {
             if(bottom<8480)break;
             if(bottom>9150 || !SpeakerRow(lower) || !SpeakerRow(upper))continue;
             int pitch=(lower.b-upper.b)*10000/height;
+            // Keep all three physical rows in this single OCR pass. Separate
+            // turns have a larger pitch than the two halves of a long line.
+            if(bottom>=9030 && k>=2 && SpeakerRow(blocks[k-2])) {
+                Band a=blocks[k-2];
+                // Tops stay legible when a tail or subtitle mask clips a baseline.
+                int prev=(upper.t-a.t)*10000/height,next=(lower.t-upper.t)*10000/height;
+                bool p1=prev>=532 && prev<=602,p2=next>=532 && next<=602;
+                if((p1 && p2) || (p1 && next>=450 && next<=515) ||
+                        (p2 && prev>=450 && prev<=515)) {
+                    return new Band{l=Math.Min(a.l,Math.Min(upper.l,lower.l)),r=Math.Max(a.r,Math.Max(upper.r,lower.r)),
+                        t=a.t,b=lower.b,score=a.score+upper.score+lower.score,multiline=true,
+                        divider=(a.b+upper.t)/2,divider2=(upper.b+lower.t)/2,
+                        upperEnd=a.b+1,middleTop=upper.t,middleEnd=upper.b+1,lowerTop=lower.t};
+                }
+            }
             // The lower row can expire before the two above it. Keep the
             // middle speaker instead of letting a longer, older top line win
             // by ink count, only to disappear again on the next reply.
@@ -242,7 +257,13 @@ class CaptionReader : IDisposable {
         if(chinese && (top+target.b+1)*10000/height<8200) {
             foreach(var line in blocks) {
                 int end=(top+line.b+1)*10000/height;
-                if(end>=9030 && end<=9150 && SpeakerRow(line) &&
+                // A bright credit above 80% can outweigh the white ink
+                // of a short upper reply with a coloured name. Prefer its
+                // actual strokes, then let the lower slot win as usual.
+                int start=(top+line.t)*10000/height;
+                bool upper=(top+target.b+1)*10000/height<8000 &&
+                    start>=8270 && start<=8370 && end>=8580 && end<=8650;
+                if((upper || (end>=9030 && end<=9150)) && SpeakerRow(line) &&
                         Math.Abs(line.l+line.r+1-w)<=width/25)target=line;
             }
         }
@@ -311,6 +332,9 @@ class CaptionReader : IDisposable {
            ||Math.Abs(prevL-band.l)>height/95||Math.Abs(prevR-band.r)>height/95)return false;
         // Compare the two turns separately. A long unchanged speaker must
         // not hide a change of just a few characters in the other row.
+        if(band.divider2>0)return SameInk(band,band.t,band.divider) &&
+                              SameInk(band,band.divider+1,band.divider2) &&
+                              SameInk(band,band.divider2+1,band.b);
         if(band.divider>0)return SameInk(band,band.t,band.divider) &&
                                 SameInk(band,band.divider+1,band.b);
         return SameInk(band,band.t,band.b);
@@ -364,7 +388,7 @@ class CaptionReader : IDisposable {
                    (key[i].Length>=2 || Bracketed(text[j])))return text[i];
         return "";
     }
-    static string Recognize(SoftwareBitmap image,OcrEngine engine,int pitch=0,int firstLimit=0,int split=0,int glyph=0,bool keepRows=false) {
+    static string Recognize(SoftwareBitmap image,OcrEngine engine,int pitch=0,int firstLimit=0,int split=0,int glyph=0,bool keepRows=false,int split2=0) {
         if(engine==null)return "";
         var op=engine.RecognizeAsync(image);
         try{
@@ -383,13 +407,15 @@ class CaptionReader : IDisposable {
             if(split>0) {
                 // OCR may split a long speaker into fragments or return the
                 // short reply first. Reassemble only within the two known rows.
-                var rows=new[]{new List<OcrWord>(),new List<OcrWord>()};
+                var rows=new List<OcrWord>[split2>0 ? 3 : 2];
+                for(int i=0;i<rows.Length;i++)rows[i]=new List<OcrWord>();
                 foreach(var line in result.Lines)foreach(var word in line.Words) {
                     var box=word.BoundingRect;
-                    rows[box.Y+box.Height*.5<split ? 0 : 1].Add(word);
+                    double mid=box.Y+box.Height*.5;
+                    rows[mid<split ? 0 : split2>0 && mid>=split2 ? 2 : 1].Add(word);
                 }
-                string[] turns={"",""};
-                for(int i=0;i<2;i++) {
+                string[] turns=new string[rows.Length];
+                for(int i=0;i<rows.Length;i++) {
                     rows[i].Sort((a,b)=>a.BoundingRect.X.CompareTo(b.BoundingRect.X));
                     string text=String.Join(" ",rows[i].ConvertAll(word=>word.Text));
                     if(text.Length<600)turns[i]=text;
@@ -440,7 +466,7 @@ class CaptionReader : IDisposable {
             } catch(ArgumentException) {if(font!=null)font.Dispose();}
         }
     }
-    double GlyphScore(Band band,int left,int right,char ch,FontFamily font) {
+    double GlyphScore(Band band,int left,int right,char ch,FontFamily font,int offset=0) {
         int x0=right,x1=left,y0=band.b,y1=band.t;
         for(int j=band.t;j<=band.b;j++)for(int i=left;i<=right;i++)
             if(mask[j*w+i]>90) {
@@ -459,7 +485,7 @@ class CaptionReader : IDisposable {
                 double a=0,b=0;
                 for(int v=j;v<j+4;v++)for(int u=i;u<i+4;u++) {
                     if(bmp.GetPixel(u,v).A>127)a++;
-                    int px=x0+(2*u+1)*dx/(size*2),py=y0+(2*v+1)*dy/(size*2);
+                    int px=x0+(2*u+1)*dx/(size*2),py=y0+Math.Max(0,(2*v+1)*dy/(size*2)-offset);
                     if(mask[py*w+px]>90)b++;
                 }
                 x+=a;y+=b;xx+=a*a;yy+=b*b;xy+=a*b;
@@ -479,7 +505,8 @@ class CaptionReader : IDisposable {
                 hi=Math.Min(hi,y);lo=Math.Max(lo,y);
             }
             if(hi>lo)continue;
-            if(x-previous>ht/5) {
+            // The colour label can end only 0.15 em from its colon.
+            if(x-previous>ht/10) {
                 int tail=b.r-x+1;
                 if(tail>=1.7*ht && tail<=3.95*ht && previous-left<.4*ht &&
                     topInk>b.t+.08*ht && bottomInk<b.b-.045*ht &&
@@ -532,6 +559,13 @@ class CaptionReader : IDisposable {
                 double a=GlyphScore(b,b.l,split-1,pair[0],font);
                 double c=GlyphScore(b,comma?b.l+ht*19/10:split+1,end,pair[1],font);
                 if(Math.Min(a,c)>=.67 && a+c>=1.45)return true;
+                // A single antialiased bottom row shifts small text. Reuse
+                // the same mask, same offset for BOTH glyphs and same gates.
+                if(!comma && ht<=80 && a+c>=1.35 && Math.Min(a,c)>=.58) {
+                    a=GlyphScore(b,b.l,split-1,pair[0],font,1);
+                    c=GlyphScore(b,split+1,end,pair[1],font,1);
+                    if(Math.Min(a,c)>=.67 && a+c>=1.45)return true;
+                }
             } catch(ArgumentException){continue;}
         }
         return false;
@@ -609,20 +643,22 @@ class CaptionReader : IDisposable {
         Array.Clear(mask,first*w,(last-first)*w);
         Array.Clear(projection,first,last-first);
     }
-    string Read(char mode,int from,int to,int gapFrom,int gapTo) {
+    string Read(char mode,int from,int to,int gapFrom,int gapTo,int highFrom,int highTo) {
         Filter(mode=='z');
         // Release the old overlay for one normal sample, then recognise
         // both native rows together. Never read or infer the clipped text.
         if(mode!='e' && NeedsClearance(from,to)){Reset();return "empty";}
         Exclude(from,to);
         Exclude(gapFrom,gapTo);
+        Exclude(highFrom,highTo);
         Band band=Locate(mode=='z');
         bool uncertain=band.score==0 || top+band.b<height*80/100 ||
                        band.b-band.t+1>height*34/1000;
         if(mode=='z' && uncertain && StillVisible(band))return "same\t"+cached;
         if(band.score==0){Reset();return "empty";}
         if(held.IsRunning && held.ElapsedMilliseconds<2600 &&
-           Math.Abs(band.upperEnd-prevUpperEnd)<=1 && Math.Abs(band.lowerTop-prevLowerTop)<=1 && Same(band)) {
+           Math.Abs(band.divider2-prevDivider2)<=1 && Math.Abs(band.upperEnd-prevUpperEnd)<=1 &&
+           Math.Abs(band.lowerTop-prevLowerTop)<=1 && Same(band)) {
             // A cut can introduce bars during one long sentence. Confirm the
             // new edge twice without doing extra OCR or following single flashes.
             if(Math.Abs(lastMatte-matte)>20 && Math.Abs(pendingMatte-matte)<=20) {
@@ -670,9 +706,11 @@ class CaptionReader : IDisposable {
                 // including the game's wide ellipses and full-width punctuation.
                 int glyph=mode=='z' && pitch>0 && !band.multiline ? glyphH*scale : 0;
                 int divider=smallPair ? band.split : (pitch==0 ? band.divider : 0);
-                bool recover=mode=='z' && band.divider>0 && divider>0;
+                bool triple=band.divider2>0;
+                bool recover=!triple && mode=='z' && band.divider>0 && divider>0;
                 string cn=mode=='e'?"":Recognize(image,zh,pitch,limit,
-                                                  divider>0?16+(divider-y)*scale:0,glyph,recover);
+                    divider>0?16+(divider-y)*scale:0,glyph,recover || triple,
+                    triple?16+(band.divider2-y)*scale:0);
                 if(recover)cn=RecoverRow(cn,band);
                 // An empty OCR result is inconclusive even for a normal-height
                 // crop. Re-check ink before discarding the last readable row.
@@ -689,8 +727,10 @@ class CaptionReader : IDisposable {
                 geometry=((top+band.t)*10000/height).ToString()+","+
                          (((top+band.b+1)*10000+height-1)/height).ToString()+","+center;
                 lastMatte=pendingMatte=matte;
-                prevUpperEnd=band.upperEnd;prevLowerTop=band.lowerTop;
+                prevUpperEnd=band.upperEnd;prevLowerTop=band.lowerTop;prevDivider2=band.divider2;
                 rowGap=band.divider>0 ? ","+((top+band.upperEnd)*10000+height-1)/height+
+                                        (triple ? ","+(top+band.middleTop)*10000/height+
+                                             ","+((top+band.middleEnd)*10000+height-1)/height : "")+
                                         ","+(top+band.lowerTop)*10000/height : "";
                 cached=Position()+"\t"+cn+"\t"+us;
             }
@@ -727,7 +767,15 @@ class CaptionReader : IDisposable {
             edge.LineJoin=LineJoin.Round;
             format.Alignment=StringAlignment.Center;
             format.LineAlignment=StringAlignment.Center;
-            if(style==4 || style==5 || style==6) {
+            if(style>=7 && style<=9) {
+                float[] centers=style==7 ? new[]{.7815f,.838f,.895f} :
+                    style==8 ? new[]{.7894f,.838f,.895f} : new[]{.7894f,.8464f,.895f};
+                int row=0;
+                foreach(var s in text.Split('\n')) {
+                    float mid=height*centers[row++]-top;
+                    path.AddString(s,family,0,height*.029f,new RectangleF(0,mid-h*.5f,w,h),format);
+                }
+            } else if(style==4 || style==5 || style==6) {
                 int row=0;
                 foreach(var s in text.Split('\n')){
                     float first=style==4?.838f:.7815f,second=style==5?.838f:.895f;
@@ -764,17 +812,22 @@ class CaptionReader : IDisposable {
             }
             if(req=="clear"){Pause();Console.WriteLine("empty");continue;}
             if(req.Length==0||"zea".IndexOf(req[0])<0)return 2;
-            int from=0,to=0,gapFrom=0,gapTo=0;
+            int from=0,to=0,gapFrom=0,gapTo=0,highFrom=0,highTo=0;
             if(!test && req.Length!=1){
                 var parts=req.Split('\t');
-                if((parts.Length!=3 && parts.Length!=5)||parts[0].Length!=1||!int.TryParse(parts[1],out from)||
+                if((parts.Length!=3 && parts.Length!=5 && parts.Length!=7)||parts[0].Length!=1||!int.TryParse(parts[1],out from)||
                    !int.TryParse(parts[2],out to)||from<0||from>=to||to>10000)return 2;
-                if(parts.Length==5 && (!int.TryParse(parts[3],out gapFrom)||!int.TryParse(parts[4],out gapTo)||
-                   gapFrom<8300||gapFrom>=gapTo||gapTo>9000||gapTo>=from))return 2;
+                if(parts.Length>=5 && (!int.TryParse(parts[3],out gapFrom)||!int.TryParse(parts[4],out gapTo)||
+                   gapFrom>=gapTo||gapTo>=from||
+                   !((gapFrom>=8300&&gapTo<=9000)||
+                     (gapFrom>=7300&&gapTo<=8310&&gapTo-gapFrom<=650))))return 2;
+                if(parts.Length==7 && (!int.TryParse(parts[5],out highFrom)||!int.TryParse(parts[6],out highTo)||
+                    highFrom<7200 || highTo>7800 || highTo<=highFrom || highTo-highFrom>550 ||
+                    highTo>=gapFrom || gapFrom<7850 || gapTo>8310 || from<9100))return 2;
             }
             if(test)Synthetic(req);
             else if(!Capture()){Pause();Console.WriteLine("away");continue;}
-            string answer=Read(req[0],from,to,gapFrom,gapTo);
+            string answer=Read(req[0],from,to,gapFrom,gapTo,highFrom,highTo);
             if(!test&&!Owner(GetForegroundWindow())){Pause();answer="away";}
             Console.WriteLine(answer);
         }

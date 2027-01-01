@@ -7,7 +7,7 @@ import threading
 import time
 from pathlib import Path
 import windows_game as win
-from dialogue import Lookup,norm,TAG,card,english_rows,foreign_turn
+from dialogue import Lookup,norm,TAG,SPEAKER,card,english_rows,foreign_turn
 
 BASE=Path(__file__).resolve().parent
 
@@ -31,14 +31,45 @@ def speaker_space(y,bottom,position):
         return end/10000,start/10000
     return ()
 
+def three_rows(band,source,lookup):
+    """Use measured pitches, not OCR newlines, to distinguish wraps and speakers."""
+    top,end,_,bar,edge,middle,edge2,last=band
+    lines=source.split('\n')
+    if (len(lines)!=3 or not 7500<=top<edge<middle<edge2<last<end<=9150
+            or end<9030 or not 8750<=last<=8900):
+        return None
+    a,b=middle-top,last-middle
+    if 449<=a<=516 and 531<=b<=603:
+        lines=[''.join(lines[:2]) if all(lines[:2]) else '','',lines[2]]
+    elif 531<=a<=603 and 449<=b<=516:
+        lines=[lines[0],'',''.join(lines[1:]) if all(lines[1:]) else '']
+    elif not (531<=a<=603 and 531<=b<=603):
+        return None
+    # Preserve empty positions. No new inference from neighbouring speakers.
+    shown=['','','']
+    for i,line in enumerate(lines):
+        if not line or foreign_turn(line) or TAG.search(line) or card(line):continue
+        match=lookup.match(line,'z')
+        if match and match[1]==1 and '\n' not in match[0] and match[0] not in shown:
+            shown[i]=match[0]
+    if not any(shown):return None
+    text='\n'.join(filter(None,shown))
+    native='\n'.join(line for line,label in zip(lines,shown) if label)
+    slot=edge/10000,middle/10000,False,'\n'.join(shown)
+    return (text,top/10000,'z',1.,end/10000,native,'',.5,
+            bar/10000 if 8100<=bar<=9480 else 0.,False,slot)
+
 def parse_reply(row,lookup):
     if row in (b'away', b'empty'):return None
     kind,band,cn,en=row.split(b'\t')
     y,bottom,*position=map(int,band.split(b','))
-    if len(position) not in (0,1,2,4):raise ValueError('OCR position')
+    if len(position) not in (0,1,2,4,6):raise ValueError('OCR position')
     center=position[0]/10000 if position and 4880<=position[0]<=5120 else .5
     bar=position[1]/10000 if len(position)>=2 and 8100<=position[1]<=9480 else 0.
     if kind not in (b'new',b'same') or not (7190<=y<bottom<=9500):raise ValueError('OCR protocol')
+    if len(position)==6 and cn:
+        if en:return None
+        return three_rows((y,bottom,*position),base64.b64decode(cn,validate=True).decode('utf8'),lookup)
     results=[]
     two_slots=False
     space=speaker_space(y,bottom,position)
@@ -57,6 +88,17 @@ def parse_reply(row,lookup):
                 lines=eligible
                 source='\n'.join(lines)
         match=lookup.lines(lines,lang)
+        # Sometimes the lower rim of one physical row produces isolated
+        # symbols. Never drop a legible second turn or bypass confirmation.
+        if (not match and lang=='z' and len(lines)==2 and len(position) in (1,2)
+                and 8770<=y<=8850 and 9040<=bottom<=9150 and bottom-y<=350
+                and SPEAKER.match(lines[0]) and len(norm(lines[0]))>=14
+                and not TAG.search(source) and not card(lines[0])):
+            tail=lines[1].split()
+            if len(tail)>=5 and all(not norm(t) for t in tail):
+                single=lookup.match(lines[0],'z')
+                if single and single[1]>=.92 and '\n' not in single[0]:
+                    match,source=single,lines[0]
         if lang=='z' and len(lines)==2 and speaker_pair(y,bottom):
             two_slots=not TAG.search(source) and not any(card(line) for line in lines)
         if lang=='z' and two_slots and (not match or (match[1]<1 and '\n' not in match[0])):
@@ -132,7 +174,7 @@ def retry_short(row,lookup,exchange):
     alt=parse_reply(attempt,lookup)
     if alt and alt[2]=='z' and alt[3]==1:return alt
 
-def transient_read(row,lookup):
+def transient_read(row,lookup,current=None):
     """A single failed OCR sample may bridge a cut. Explicit exclusions always clear."""
     if row==b'away':return False
     if row==b'empty':return True
@@ -141,6 +183,10 @@ def transient_read(row,lookup):
     source=base64.b64decode(cn,validate=True).decode('utf8')
     if not source:return True
     if TAG.search(source) or any(card(t) or foreign_turn(t) for t in source.splitlines()):return False
+    if current and current[2]=='z' and current[4] and '\n' not in source+current[4]:
+        old,new=SPEAKER.match(current[4]),SPEAKER.match(source)
+        if (old and new and norm(old[0])!=norm(new[0]) and len(norm(source[new.end():]))>=2
+                and norm(current[4][old.end():])!=norm(source[new.end():])):return False
     return not lookup.scene or norm(source) not in lookup.scene.signs
 
 def omit_repeated_dialogue(view,cue):
@@ -227,14 +273,18 @@ def mask_interval(y,h,window_height):
 
 def painted_mask(plate,window_height):
     main=mask_interval(plate.y(),plate.height(),window_height)
-    if not plate.property('interleaved'):return main
-    # A single bounding rectangle would also erase the lower Chinese row.
-    # Reader already understands two intervals, with the lower one first.
-    first=round(plate.property('upperEnd')*10000)+4
-    last=round(plate.property('lowerStart')*10000)-4
-    if not 8300<=first<last<=9000:return main
-    gap=f'\t{first}\t{last}'.encode('ascii')
-    return gap if plate.property('upperOnly') else main+gap
+    # Mask only the translated ink. Combine intervals from bottom to top.
+    if plate.property('crowded'):
+        if not plate.property('bottomPhrase'):main=b''
+        if plate.property('showMiddle'):
+            top=plate.property('middleTop')
+            main+=mask_interval(top,plate.property('middleBottom')-top,window_height)
+        if not plate.property('showHigh'):return main
+    elif plate.property('interleaved'):
+        if plate.property('upperOnly'):main=b''
+    else:return main
+    top=plate.property('excludeTop')
+    return main+mask_interval(top,plate.property('excludeBottom')-top,window_height)
 
 GAP_SECONDS=.160
 
@@ -258,8 +308,68 @@ class Stabilizer:
         self.expires=0.
         self.holding=False
         self.native=''
+        self.label_hint=None
         self.survivor=None
         self.pair_native=()
+
+    def read(self,row,lookup,now,recovered=None):
+        """Repair a dropped separator only using an observed name and local text."""
+        hit=recovered or parse_reply(row,lookup)
+        hint,self.label_hint=self.label_hint,None
+        if row in (b'empty',b'away'):return hit
+        _,band,cn,en=row.split(b'\t')
+        if en or not cn:return hit
+        fields=band.split(b',')
+        if len(fields) not in (3,4):return hit
+        y,end=map(int,fields[:2])
+        if not 8770<=y<=8850:return hit
+        # An already painted English line can extend the detected height.
+        if (hit and hit[2]=='z' and hit[3]==1 and 9320<=end<=9400 and not hit[10]
+                and '\n' not in hit[0]+hit[5] and not TAG.search(hit[5])
+                and not card(hit[5]) and 2<=len(norm(SPEAKER.sub('',hit[5],count=1)))<=7):
+            return hit[:4]+(.9102,)+hit[5:]
+        if not 9040<=end<=9150:return hit
+        text=base64.b64decode(cn,validate=True).decode('utf8')
+        if '\n' in text or TAG.search(text) or foreign_turn(text) or card(text):return hit
+        clean=''.join(text.split())
+        label=SPEAKER.match(clean)
+        if label:
+            name=norm(label[0])
+            body=norm(clean[label.end():])
+            if 2<=len(name)<=8 and len(body)>=4:
+                self.label_hint=now,name,body
+            return hit
+        if not hint or not 0<=now-hint[0]<=.25:return hit
+        _,name,prior=hint
+        key=norm(clean)
+        if not key.startswith(name):return hit
+        body=key[len(name):]
+        live=self.current if now<self.expires else None
+        if live and (live[2]!='z' or live[7] or '\n' in live[0] or not self.native.startswith(name)):
+            return hit
+        if hit and hit[3]==1 and (not live or body!=prior or not hit[0].endswith('\n'+live[0])):
+            return hit
+        # Reject a full line that has its own translation or multiple meanings.
+        if not hit and lookup.db.execute('select 1 from cue where src=?',('z'+key,)).fetchone():
+            return hit
+        if len(body)<4 or body[-4:]!=prior[-4:]:return hit
+        # One merged separator may obscure the first character of a long
+        # visible sentence. Never use this to start a new line.
+        if live and len(body)>=10 and len(prior)==len(body) and body[1:]==prior[1:]:
+            body=prior
+        exact=lookup.find('z'+body)
+        if not exact or exact[1]!=1 or '\n' in exact[0]:return hit
+        if hit and hit[3]<1 and hit[0]!=exact[0]:return hit
+        if live:
+            if exact[0]!=live[0]:return hit
+            self.label_hint=now,name,body
+            return (live[0],live[1],'z',1.,live[3],text,'',live[5],live[6],False,())
+        if len(body)<6 or body[-5:]!=prior[-5:]:return hit
+        back=lookup.find('e'+norm(exact[0]))
+        if not back or back[1]!=1 or norm(back[0])!=body:return hit
+        self.label_hint=now,name,body
+        bar=int(fields[3])/10000 if len(fields)==4 and 8100<=int(fields[3])<=9480 else 0.
+        return (exact[0],y/10000,'z',1.,end/10000,text,'',.5,bar,False,())
 
     def hold(self,now):
         # A partial read and a blank can describe the same gap.
@@ -270,6 +380,11 @@ class Stabilizer:
 
     def feed(self,hit,now,interval,*,miss=False,observed=()):
         result=None
+        # A measured three-row mask cannot be reused by a two-row gap.
+        if hit and self.current and (len(hit)>10 and len(hit[10])==4 or
+                                     len(self.current)>7 and len(self.current[7])==4):
+            self.current=None
+            self.survivor=None
         prior,self.survivor=self.survivor,None
         delayed=now-self.last_at>interval+.115
         if delayed:self.last=None
@@ -424,6 +539,21 @@ class Stabilizer:
             self.expires=0.
         return self.current
 
+class Cadence:
+    """Poll the current crop sooner without reducing the stabilizer's deadlines."""
+    def __init__(self):
+        self.active_until=self.busy_until=0.
+
+    def period(self,mode,interval,now,cost,fresh,visible,away,scheduled):
+        if away:
+            self.active_until=self.busy_until=0.
+        if away or mode!='z' or interval!='auto':return scheduled
+        if fresh or visible:self.active_until=now+1.25
+        if cost>=.050:self.busy_until=now+.60
+        if now<self.busy_until:return scheduled
+        target=.060 if fresh else (.070 if now<self.active_until else .100)
+        return min(scheduled,target)
+
 class Story:
     def __init__(self,pid,synthetic=False,*,database,reader):
         self.database=database
@@ -496,6 +626,7 @@ class Story:
                     if last is not None:self.exchange(b'clear')
                     db.reset()
                     stable=Stabilizer()
+                    cadence=Cadence()
                     last=cfg
                     prev=None
                     observed=()
@@ -517,7 +648,7 @@ class Story:
                 if cfg!=self.config:continue
                 fresh=row.startswith(b'new\t')
                 if not row.startswith(b'same\t'):recovered=None
-                hit=recovered or parse_reply(row,db)
+                hit=stable.read(row,db,start,recovered)
                 # Use at most one optional retry per changed short line.
                 # Cached reads reuse that result. Never queue old frames.
                 if fresh and not hit and mode=='z' and start>=next_short and time.monotonic()-start<.09:
@@ -537,7 +668,7 @@ class Story:
                     elif mode=='z' and fresh and now-start<.060 and turn_change(row):
                         turn_until=now+.55
                     delay=.09 if now<turn_until else (.12 if now<quick_until else .18)
-                miss=not hit and stable.current is not None and transient_read(row,db)
+                miss=not hit and stable.current is not None and transient_read(row,db,stable.current)
                 if not row.startswith(b'same\t'):
                     observed=observed_lines(row) if mode=='z' else ()
                 show=stable.feed(hit,now,delay,miss=miss,observed=observed)
@@ -563,7 +694,9 @@ class Story:
                     if delay<=.18 and now>=retry_at:
                         period=.065
                         retry_at=now+1.
-                self.wake.wait(max(.03,period-(time.monotonic()-start)))
+                finished=time.monotonic()
+                period=cadence.period(mode,interval,finished,finished-start,fresh,bool(show),row==b'away',period)
+                self.wake.wait(max(.03,period-(finished-start)))
         except Exception as exc:
             if not self.closed.is_set():
                 self.error=True

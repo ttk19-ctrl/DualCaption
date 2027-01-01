@@ -1,12 +1,10 @@
 # DualCaption · 游戏中英双语字幕
 
-**玩 GTA6 时，能不能看着中文跟剧情，同时看到角色说的那句英文？**
+玩 GTA6 时，我想跟着中文字幕看剧情，也想知道角色那句话用英语怎么说。DualCaption 会在游戏画面里补上对应的英文原句。想对照着学中文，也可以反过来用。
 
-有时候只想知道一句话用英语怎么说。等切完字幕语言，那段对话早就过去了。于是我做了 DualCaption，让中英文留在同一个画面里。
+**[下载 Windows 一键安装版 v1.10.0](https://github.com/ttk19-ctrl/DualCaption/releases/download/v1.10.0/DualCaption-v1.10.0-win-x64-Setup.exe)**　·　[校验值](https://github.com/ttk19-ctrl/DualCaption/releases/download/v1.10.0/DualCaption-v1.10.0-win-x64-Setup.exe.sha256)　·　[源码 ZIP](https://github.com/ttk19-ctrl/DualCaption/releases/download/v1.10.0/DualCaption-v1.10.0-source.zip)　·　[快速开始](#快速开始)　·　[PS5 串流](#ps5-可以用吗)　·　[English](#english)
 
-**[下载 Windows 一键安装版 v1.9.1](https://github.com/ttk19-ctrl/DualCaption/releases/download/v1.9.1/DualCaption-v1.9.1-win-x64-Setup.exe)**　·　[校验值](https://github.com/ttk19-ctrl/DualCaption/releases/download/v1.9.1/DualCaption-v1.9.1-win-x64-Setup.exe.sha256)　·　[源码 ZIP](https://github.com/ttk19-ctrl/DualCaption/releases/download/v1.9.1/DualCaption-v1.9.1-source.zip)　·　[快速开始](#快速开始)　·　[PS5 串流](#ps5-可以用吗)　·　[English](#english)
-
-也可以在 [Release 页面](https://github.com/ttk19-ctrl/DualCaption/releases/tag/v1.9.1) 的 Assets 里选 `DualCaption-v1.9.1-win-x64-Setup.exe`。**新增「从游戏生成」**。确认电脑上的 GTA6 本体目录后，可在本机配对简中和英文原文。兼容的用户无需自己整理台词，也无需另找字幕包。
+**1.10.0 改了什么？** 简中对白切换时，助手会更快地读下一句。三个人同时说话时，能分别认出的三句中文现在都可以配上英文。用 Darner 或 Tequila 的朋友也可以直接查找游戏窗口。[看更新记录](CHANGELOG.md)
 
 在 Windows 11 x64 上，双击下载的 `.exe`，点一次「一键安装」。程序会联网获取约 94 MB 的固定版本组件，核对 SHA-256，安装后自动打开中文指南。无需手动安装 Python 或运行脚本。安装程序尚无代码签名，下载前请核对仓库和版本。[安装与校验说明](docs/guide.md#安装和校验)
 
@@ -23,9 +21,9 @@
 
 **兼容范围**　当前只验证了 GTA6 1.0.2.1 的一组本地中英文资源。同版本的其他打包方式也可能不匹配。提示版本不符时，原库会保留。可用「导入字幕」选择自己的 TSV、指定格式的 ZIP 或配套索引。[自制示例](examples/harbor.tsv) · [文件格式](docs/guide.md#自备对照表)
 
-![字幕设置和双人排版。每句中文下方是稍小的斜体英文](docs/preview.png)
+![字幕设置和自制海港对白示意](docs/preview.png)
 
-*海港插图和示例对白均为自制。*　[详细图文指南](docs/guide.md) · [常见问题与排错](docs/guide.md#遇到问题) · [设计参考与致谢](docs/references.md)
+*海港插图和示例对白均为自制。游戏里英文的位置随行距调整。*　[详细图文指南](docs/guide.md) · [常见问题与排错](docs/guide.md#遇到问题) · [设计参考与致谢](docs/references.md)
 
 ## 同一句「好啊」，英文怎么选？
 
@@ -38,11 +36,11 @@
 
 等船是在赞同一个提议，去书店是在接受邀请。手工表有场景和顺序时，DualCaption 会参考上一句来区分这两个回答。自动生成的表按编号配对，不把编号当播放顺序。只读到「好啊」又无法确定上下文时，就保留原字幕，不猜是哪一句。
 
-## 两个人一起说话时
+## 几个人同时说话，英文怎么看？
 
-- **看清谁在说哪句。** 行距足够时，每句中文下面紧跟自己的英文。位置太挤时，两句英文按顺序排在下方，最多同时补两句。
-- **让眼睛少追着字跑。** 电影字号用稍小的浅色斜体英文和黑色描边，按可见笔画居中。中文还在原位时尽量保持英文的位置。游戏把中文推上去时，英文也会跟着换行。
-- **换句少闪。** 已确认的新句可以立即接上。短暂漏读时，缺失行最多保留 160 毫秒。另一句仍能核对时可以继续显示。快速换人、字幕被遮挡或对比度太低，仍可能漏句。
+先看中文的顺序。两个人同时说话时，如果空间足够，第一句英文在上面，第二句在下面。三行对白都能确认时，中间一句的英文会尽量放在那行中文上方。放不下的英文就按原顺序排在底部。游戏把一句话折成两行时，助手会尝试合起来查。
+
+有时能看见人名，识别却漏了冒号。新版会检查刚才读到的人名和本地对照表。确认是同一句，才补上英文。临时漏读仍保留最多 160 毫秒，确认换句就可以直接显示新句。
 
 ## PS5 可以用吗
 
@@ -52,11 +50,11 @@
 
 **这是 GTA6 的官方插件吗？**
 
-这是独立开发的 Windows 工具。GTA6 的实机记录来自个人在 VODKA 0.7.6 上使用的本地整合版。安装版和源码版均不含游戏、台词库、存档、启动器或第三方插件。
+这是独立开发的 Windows 工具，供本地双语阅读和语言学习。安装版和源码版都不含游戏、台词库、存档、启动器或第三方插件。
 
 **能不能看到游戏里的每句对白？**
 
-画面上要有可读的字幕，表里也要有对应句。明确标注其他语种的对白会跳过。1.9.1 验证了本地生成、原文查表、文字识别和排版。游戏实测来自 1.8.10 整合版的 2K 开场，5K 和长段多人场景采用历史记录与离线复核。[查看验证方法和已知限制](docs/validation.md)
+画面上要有可读的字幕，表里也要有对应句。快速插话、遮挡和多义短句仍可能漏读。明确标注其他语种的对白会跳过。1.10.0 用自制对白核对了 Windows 文字识别、查表和排版。此前的游戏实测使用本地整合版，不能据此推算公开版的帧率或整部剧情的覆盖率。[查看验证方法和已知限制](docs/validation.md)
 
 **已经在用 VEYRA，还需要改设置吗？**
 
@@ -74,9 +72,11 @@ DualCaption adds a second line to visible Simplified Chinese or English game sub
 
 Windows OCR reads the visible line and looks it up in a local bilingual table. The story overlay runs locally. It does not transcribe speech or generate translations. This independent project includes original examples and no game scripts or third-party plugins.
 
-On Windows 11 x64, run `DualCaption-v1.9.1-win-x64-Setup.exe` and select **一键安装**. The web installer fetches about 94 MB of verified dependencies in a private folder. The installer is unsigned. Compare its SHA-256 with the matching checksum from the [release](https://github.com/ttk19-ctrl/DualCaption/releases) before running it. Python setup is automatic. Windows OCR for the displayed language is required.
+On Windows 11 x64, run `DualCaption-v1.10.0-win-x64-Setup.exe` and select **一键安装**. The web installer fetches about 94 MB of verified dependencies in a private folder. The installer is unsigned. Compare its SHA-256 with the matching checksum from the [release](https://github.com/ttk19-ctrl/DualCaption/releases) before running it. Python setup is automatic. Windows OCR for the displayed language is required.
 
 The UI is in Simplified Chinese. Click **试一条字幕** to test an original sample. Choose **进入设置** to detect a running GTA VI window or common local folder. Verify the suggested program or pick one using **查找 GTA6** or **从窗口选**. Click **从游戏生成**, check the folder containing `pack` and confirm with **确认生成**. Only one local GTA VI 1.0.2.1 resource layout has been verified. Use only local files you have permission to read. The builder works offline, keeps the text on your PC and leaves game files untouched. For other layouts use **导入字幕** to open your own [table](examples/harbor.tsv). Press **开始监听** and return to the game. PS Remote Play is experimental and requires a separate table on Windows. There is no native PS5 app or extraction from a console.
+
+Version 1.10.0 adjusts the automatic sampling rate when Chinese dialogue changes, handles up to three distinct Chinese lines and detects Darner and Tequila display windows. Choose the folder containing `pack` manually if needed.
 
 ## 开发和许可
 
