@@ -257,7 +257,17 @@ class Lookup:
     def _match(self,text,lang):
         # Ignore punctuation, spacing, and the optional game's speaker field.
         best=None
-        for s in dict.fromkeys([text,TITLE.sub('',text)]):
+        body=TITLE.sub('',text)
+        if lang=='z' and body!=text and SPEAKER.match(text):
+            # Try a complete exact body before a costly fuzzy search over
+            # "speaker + body". Whole-line entries always take precedence.
+            key=norm(body)
+            if len(HAN.findall(key))>=3:
+                whole=self.db.execute('select 1 from cue where src=?',('z'+norm(text),)).fetchone()
+                if not whole:
+                    direct=self.find('z'+key)
+                    if direct and direct[1]==1:return direct
+        for s in dict.fromkeys([text,body]):
             k=norm(s)
             if lang=='z':
                 # Two Han characters only enter the exact, vetted short index.

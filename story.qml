@@ -10,6 +10,7 @@ Window {
            Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
     property string note: ""
     property string storyText: ""
+    property string storyRows: ""
     property string lastLower: ""
     onStoryTextChanged: {
         const lines = storyText.split("\n")
@@ -59,17 +60,19 @@ Window {
         // Keep the added line below the last native slot while previous
         // speakers scroll up. Never mask a new reply in that slot.
         readonly property real nativeEnd: subtitleWindow.storyBottom
-        // Ignore edge noise while at least 40% of the gap remains clear.
-        readonly property real safeEnd: .9098 + .6*gap/Math.max(1, subtitleWindow.height)
+        // One baseline covers the ordinary bottom slot, including coloured
+        // labels and the descenders that measured .915 in the opening.
+        readonly property real standardEnd: .9145
+        readonly property real safeEnd: standardEnd + .6*gap/Math.max(1, subtitleWindow.height)
         // The top of a glyph box changes with scenery and speaker count.
         // Only its lower edge can require clearance below the native rows.
-        readonly property bool lowBand: fixedEnglish && nativeEnd > .912 && nativeEnd <= .923
+        readonly property bool lowBand: fixedEnglish && nativeEnd > safeEnd && nativeEnd <= .923
         // Compact native rows have a distinct bottom slot and too little
         // clearance for interleaving. Quantise edge noise to one baseline.
         readonly property bool compact: fixedEnglish && ((nativeEnd>=.927 && nativeEnd<=.9365)
             || (nativeEnd>=.885 && nativeEnd<=.894 && subtitleWindow.storyTop>=.826))
         readonly property real anchorY: !fixedEnglish ? nativeEnd : compact ? .9352 :
-            (nativeEnd <= safeEnd ? .9098 : (lowBand ? .923 : nativeEnd))
+            (nativeEnd <= safeEnd ? standardEnd : (lowBand ? .923 : nativeEnd))
         readonly property bool tight: !aboveNative && anchorY > .915
             && (1-anchorY)*subtitleWindow.height < 2.5*em+12*unit
         readonly property real gap: (subtitleWindow.storyChinese ? 5 : 3) * unit
@@ -94,15 +97,19 @@ Window {
         height: content.height*fit
 
 
-        // Lock the two baselines to the measured game rows. Their spacing is
-        // 5.66% of the client. OCR bounds decide clearance, never position.
+        // Bracket two verified native speakers. Never split a wrapped sentence.
         readonly property var turns: subtitleWindow.storyText.split("\n")
+        readonly property bool crowded: fixedEnglish && subtitleWindow.storyRows.length>0
+        readonly property var rows: crowded ? subtitleWindow.storyRows.split("\n") : ["","",""]
         readonly property real upperEnd: subtitleWindow.storyUpperEnd
         readonly property real lowerStart: subtitleWindow.storyLowerStart
         readonly property bool upperOnly: subtitleWindow.storyUpperOnly && turns.length===1
         readonly property bool canPair: fixedEnglish && (turns.length===2 || upperOnly)
             && upperEnd>subtitleWindow.storyTop && (upperOnly || lowerStart<nativeEnd) && lowerStart>upperEnd
-            && upperEnd>=.84 && lowerStart<=.895 && !tight
+            && subtitleWindow.storyTop>=.819 && subtitleWindow.storyTop<=.839
+            && upperEnd>=.84 && upperEnd<=.867 && lowerStart>=.869 && lowerStart<=.895
+            && lowerStart-upperEnd>=.018 && !tight && turns[0].length>0
+            && (upperOnly || turns[1].length>0)
         component Measure: TextMetrics {
             font.family: "Segoe UI"
             font.italic: true
@@ -112,19 +119,49 @@ Window {
         }
         Measure {
             id: firstMeasure
-            text: plate.canPair ? plate.turns[0] : ""
+            text: plate.crowded ? plate.rows[0] : plate.canPair ? plate.turns[0] : ""
         }
         readonly property rect ink: firstMeasure.tightBoundingRect
-        readonly property real firstBaseline: Math.round(subtitleWindow.height*.8713/px)*px
+        readonly property real firstBaseline: Math.round(subtitleWindow.height*(crowded ? .755 : .811)/px)*px
         // A lone bottom line keeps its actual second baseline through handoffs.
-        readonly property bool reserveLower: fixedEnglish && !interleaved && turns.length===1
+        readonly property bool reserveLower: fixedEnglish && !crowded && !interleaved && turns.length===1
             && subtitleWindow.storyText.length>0 && (subtitleWindow.storyText.startsWith("【")
+            || (subtitleWindow.storyText.startsWith("(") && subtitleWindow.storyText.endsWith(")")
+                && subtitleWindow.storyText.length>=40)
             || (compact && nativeEnd>=.927 && subtitleWindow.storyText===subtitleWindow.lastLower))
         readonly property real margin: Math.max(2.25*unit,1.25*px)
+        // Match the actual ink rather than the logical advance of the italic text.
+        readonly property real inkTop: firstBaseline + ink.y/3
+        readonly property real inkBottom: firstBaseline + (ink.y+ink.height)/3
+        readonly property real excludeTop: inkTop - 1.75*unit
+        readonly property real excludeBottom: inkBottom + 2.15*unit
         readonly property bool interleaved: canPair && ink.height>0 &&
-            firstBaseline+ink.y/3 >= upperEnd*subtitleWindow.height+margin &&
-            firstBaseline+(ink.y+ink.height)/3 <= lowerStart*subtitleWindow.height-margin &&
+            excludeTop >= .735*subtitleWindow.height &&
+            excludeBottom+margin <= subtitleWindow.storyTop*subtitleWindow.height &&
+            excludeBottom <= .827*subtitleWindow.height &&
+            excludeBottom-excludeTop < .06*subtitleWindow.height &&
             Math.max(ink.width,firstMeasure.advanceWidth)/3+10*unit < maxSpan
+        // Only for three measured rows. Use the gap above the middle
+        // speaker if the italic ink, outline and exclusion mask all fit.
+        Measure { id: midMeasure; text: plate.rows[1] }
+        readonly property rect midInk: midMeasure.tightBoundingRect
+        readonly property real midBaseline: Math.round(subtitleWindow.height*.8157/px)*px
+        readonly property real middleTop: midBaseline+midInk.y/3-1.25*unit
+        readonly property real middleBottom: midBaseline+(midInk.y+midInk.height)/3+1.5*unit
+        readonly property bool showHigh: crowded && ink.height>0 && excludeTop>=.733*subtitleWindow.height
+            && excludeBottom+margin<=subtitleWindow.storyTop*subtitleWindow.height
+            && Math.max(ink.width,firstMeasure.advanceWidth)/3+10*unit<maxSpan
+        // Test the actual outward-rounded mask. Native bounds are also
+        // rounded out by the reader; an extra logical pixel is not needed.
+        readonly property bool showMiddle: crowded && midInk.height>0
+            // Keep reading order if the first translation overflowed to the bottom.
+            && (showHigh || !rows[0])
+            && Math.floor(10000*middleTop/subtitleWindow.height)-14>Math.round(10000*upperEnd)
+            && Math.floor(10000*middleBottom/subtitleWindow.height)+15<Math.round(10000*lowerStart)
+            && Math.max(midInk.width,midMeasure.advanceWidth)/3+10*unit<maxSpan
+        readonly property string bottomPhrase: crowded ?
+            [showHigh ? "" : rows[0],showMiddle ? "" : rows[1],rows[2]].filter(s=>s.length).join("\n") :
+            interleaved ? (upperOnly ? "" : turns[1]) : (reserveLower ? "\n" : "")+subtitleWindow.storyText
         Measure {
             id: originalMeasure
             text: plate.reserveLower ? subtitleWindow.storyText :
@@ -164,18 +201,19 @@ Window {
         component Layer: Item {
             id: lettering
             property bool first: false
+            property bool middle: false
             property alias face: cue
-            readonly property string phrase: first ? (plate.interleaved ? plate.turns[0] : "")
-                : plate.interleaved ? (plate.upperOnly ? "" : plate.turns[1])
-                : (plate.reserveLower ? "\n" : "") + subtitleWindow.storyText
+            readonly property string phrase: middle ? (plate.showMiddle ? plate.rows[1] : "")
+                : first ? (plate.showHigh ? plate.rows[0] : plate.interleaved ? plate.turns[0] : "") : plate.bottomPhrase
             visible: phrase.length>0
             scale: first ? 1 : plate.fit
             transformOrigin: Item.TopLeft
             width: Math.ceil(cue.width+6*plate.unit)
             height: Math.ceil(cue.implicitHeight+3*plate.unit)
-            x: plate.opticalShift+(first ? (plate.width-width)/2+plate.firstOffset : plate.inkOffset)
+            x: plate.opticalShift+(first ? (plate.width-width)/2+
+                (middle ? plate.correction(midMeasure,1) : plate.firstOffset) : plate.inkOffset)
             readonly property real textBaseline: cue.baselineOffset+cue.y
-            y: first ? plate.firstBaseline-plate.y-textBaseline :
+            y: first ? (middle ? plate.midBaseline : plate.firstBaseline)-plate.y-textBaseline :
                 plate.fixedEnglish ? (plate.em*.87-textBaseline)*scale : 0
             Face {
                 anchors.verticalCenterOffset: (lettering.first ? .55 : 1.45)*plate.unit
@@ -194,12 +232,13 @@ Window {
             }
             Face {
                 id: cue
-                objectName: lettering.first ? "upperCaption" : "storyCaption"
+                objectName: lettering.middle ? "middleCaption" : lettering.first ? "upperCaption" : "storyCaption"
                 color: subtitleWindow.storyChinese ? "white" : "#e2e1dc"
             }
         }
         Layer { id: content }
         Layer { id: topContent; first: true; objectName: "upperLayer" }
+        Layer { id: midContent; first: true; middle: true; objectName: "middleLayer" }
     }
 
     Rectangle {

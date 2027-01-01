@@ -47,11 +47,12 @@ class Overlay:
             raise RuntimeError("窗口定位失败，请改用无边框或窗口模式。")
 
     def show_line(self, cue):
+        slot = cue[7] if cue and len(cue) > 7 else ()
+        self.window.setProperty("storyRows", slot[3] if len(slot) == 4 else "")
         if not cue:
             self.window.setProperty("storyText", "")
             return
         text, y, lang, bottom, _, center, matte = cue[:7]
-        slot = cue[7] if len(cue) > 7 else ()
         self.window.setProperty("storyUpperEnd", slot[0] if slot else 0.)
         self.window.setProperty("storyLowerStart", slot[1] if slot else 0.)
         self.window.setProperty("storyUpperOnly", len(slot) == 3 and bool(slot[2]))

@@ -8,8 +8,8 @@ import re
 from windows_game import visible_programs
 
 _NAMES = frozenset(("gta6.exe", "gtavi.exe", "gta_vi.exe", "gta vi.exe", "gta 6.exe",
-                    "gta_6.exe", "vodka.exe", "larp.exe"))
-_BRANCH = re.compile(r"(?:gta|gta[ _-]?(?:vi|6)|grand theft auto (?:vi|6)|vodka|larp(?:city)?)"
+                    "gta_6.exe", "vodka.exe", "larp.exe", "darner.exe", "tequila.exe"))
+_BRANCH = re.compile(r"(?:gta|gta[ _-]?(?:vi|6)|grand theft auto (?:vi|6)|vodka|larp(?:city)?|darner|tequila)"
                      r"(?:[ _-]v?\d+(?:\.\d+){0,3})?", re.I)
 _ROOTS = ("", "Games", "游戏", "Rockstar Games", "SteamLibrary/steamapps/common",
           "Steam/steamapps/common", "Program Files (x86)/Steam/steamapps/common",
@@ -69,10 +69,14 @@ def in_folders(roots):
             seen.add(folder)
             for item in _children(folder):
                 try:
-                    if item.name.casefold() in _NAMES:
+                    name = item.name.casefold()
+                    if name in _NAMES:
+                        # The outer program can exit before the first frame.
+                        if name in ("darner.exe", "tequila.exe") and folder.name.lower() != "native":
+                            continue
                         if _plain(item) and item.is_file():
                             found.add(item)
-                    elif depth < 3 and (item.name.lower() in ("bin", "x64", "win64")
+                    elif depth < 3 and (name in ("bin", "x64", "win64", "native")
                                         or _BRANCH.fullmatch(item.name)):
                         queue.append((item, depth+1))
                 except OSError:
@@ -87,4 +91,6 @@ def discover():
                   and not p.drive.startswith("\\\\")]
     except OSError:
         active = []
-    return active or in_folders(_roots(fixed_drives()))
+    players = [p for p in active if p.parent.name.casefold() == "native"
+               and p.name.casefold() in ("darner.exe", "tequila.exe")]
+    return players or active or in_folders(_roots(fixed_drives()))
